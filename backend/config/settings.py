@@ -29,6 +29,9 @@ SECRET_KEY = os.getenv('SECRET_KEY', 'django-insecure-r)0jb=vkbgk*&=ckcsj@$#r1rn
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
 ALLOWED_HOSTS = os.getenv('ALLOWED_HOSTS', 'localhost,127.0.0.1,[::1]').split(',')
+# Allow Cloud Run domains automatically
+if os.getenv('K_SERVICE'):  # K_SERVICE is set by Cloud Run
+    ALLOWED_HOSTS.append('*')
 
 
 # Application definition
@@ -147,6 +150,7 @@ WSGI_APPLICATION = 'config.wsgi.application'
 # https://docs.djangoproject.com/en/5.2/ref/settings/#databases
 
 if os.getenv('DATABASE_URL'):
+    print(f"DEBUG: Using DATABASE_URL from environment starting with: {os.getenv('DATABASE_URL')[:20]}...")
     DATABASES = {
         'default': dj_database_url.config(
             default=os.getenv('DATABASE_URL'),
