@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useSession, signIn } from "next-auth/react";
 import { createPortal } from "react-dom";
-import { fetchHistory } from "@/lib/api";
+import { fetchSettings } from "@/lib/api";
 
 export default function SessionManager() {
     const { data: session, status } = useSession();
@@ -26,28 +26,34 @@ export default function SessionManager() {
 
         window.addEventListener("auth:error", handleAuthError);
 
-        // 3. Polling mechanism to actively check session validity
-        // Poll every 60 seconds if authenticated
+        // 3. Active Validtion: Check if backend recognizes us as authenticated
+        // If frontend says "authenticated" but backend returns "anonymous" (id=0), session is broken.
+        const validateSession = async () => {
+            if (status !== "authenticated") return;
+
+            try {
+                console.log('SessionManager: Validating session with backend...');
+                const settings = await fetchSettings();
+                // ID 0 means anonymous/default settings
+                if (settings.id === 0) {
+                    console.warn('SessionManager: Backend returned anonymous settings (id=0). Session invalid.');
+                    setShowWarning(true);
+                } else {
+                    console.log('SessionManager: Session valid (User ID: ' + settings.id + ')');
+                }
+            } catch (e) {
+                // Network error or 401 (handled by auth:error)
+            }
+        };
+
         let pollInterval: NodeJS.Timeout;
 
         if (status === "authenticated") {
-            // Immediate check on mount to detect "Already Broken" state
-            // This fixes the issue where user loads page, sees "Signed In", but history is empty/failed silently
-            console.log('SessionManager: Performing immediate auth check...');
-            fetchHistory(1).catch(() => {
-                // We don't need to do anything here because apiFetch handles the 401 dispatch
-                // But detecting it early helps debugging
-                console.log('SessionManager: Immediate check caught error (likely 401)');
-            });
+            // Immediate check
+            validateSession();
 
-            pollInterval = setInterval(async () => {
-                try {
-                    console.log('SessionManager: Polling auth status...');
-                    await fetchHistory(1);
-                } catch (e) {
-                    // Error is handled by apiFetch dispatching auth:error
-                }
-            }, 60000); // 60s
+            // Poll every 30 seconds
+            pollInterval = setInterval(validateSession, 30000);
         }
 
         return () => {
