@@ -25,7 +25,7 @@ steps:
       - '--image'
       - 'gcr.io/$PROJECT_ID/libcom-backend'
       - '--region'
-      - 'us-central1'
+      - 'europe-west3'
       - '--platform'
       - 'managed'
       - '--allow-unauthenticated'
@@ -43,7 +43,7 @@ steps:
       - '--image'
       - 'gcr.io/$PROJECT_ID/libcom-frontend'
       - '--region'
-      - 'us-central1'
+      - 'europe-west3'
       - '--platform'
       - 'managed'
       - '--allow-unauthenticated'
@@ -53,4 +53,4 @@ images:
   - 'gcr.io/$PROJECT_ID/libcom-backend'
 
 substitutions:
-  _REGION: us-central1
+  _REGION: europe-west3
