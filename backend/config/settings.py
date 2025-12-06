@@ -149,7 +149,8 @@ WSGI_APPLICATION = 'config.wsgi.application'
 DATABASES = {
     'default': dj_database_url.config(
         default=f"postgres://{os.getenv('DB_USER', 'libcom')}:{os.getenv('DB_PASSWORD', 'libcom_password')}@{os.getenv('DB_HOST', 'localhost')}:{os.getenv('DB_PORT', '5432')}/{os.getenv('DB_NAME', 'libcom')}",
-        conn_max_age=600
+        conn_max_age=600,
+        ssl_require=True if os.getenv('DATABASE_URL') else False
     )
 }
 
