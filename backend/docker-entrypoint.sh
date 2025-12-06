@@ -25,7 +25,7 @@ python manage.py migrate --noinput || echo "⚠️ Migration failed (Database co
 
 # Initialize default sources
 echo "🔧 Initializing default sources..."
-python manage.py init_sources
+python manage.py init_sources || echo "⚠️ Init sources failed - Continuing..."
 
 # Collect static files
 echo "📁 Collecting static files..."
