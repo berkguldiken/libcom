@@ -86,6 +86,7 @@ class LockdownVerifySchema(Schema):
 @api.post("/lockdown/verify")
 def verify_lockdown(request, payload: LockdownVerifySchema):
     from django.conf import settings
+    from django.core import signing
     import secrets
     
     expected_password = getattr(settings, 'LOCKDOWN_PASSWORD', None)
@@ -95,22 +96,10 @@ def verify_lockdown(request, payload: LockdownVerifySchema):
         
     # Secure constant-time comparison
     if secrets.compare_digest(payload.password, expected_password):
-        response = JsonResponse({"success": True})
-        # Set signed cookie
-        # max_age=None means session cookie (cleared on browser close)
-        # secure=False for dev (localhost), True for prod if HTTPS
-        # httponly=True prevents JS access (XSS protection)
-        # samesite='Lax' for normal navigation
-        response.set_signed_cookie(
-            'lockdown_access', 
-            'granted', 
-            salt='lockdown',
-            max_age=60 * 60 * 24 * 30, # 30 days persistence
-            httponly=True,
-            secure=True,        # Required for SameSite=None
-            samesite='None'     # Allow cross-origin requests
-        )
-        return response
+        # Generate a signed token for mobile-friendly auth
+        # Frontend will store this in localStorage and send as header
+        token = signing.dumps('granted', salt='lockdown')
+        return {"success": True, "token": token}
     
     return {"success": False, "error": "Incorrect password"}
 

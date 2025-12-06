@@ -38,12 +38,19 @@ class LockdownMiddleware:
         if path.startswith('/static/') or path.startswith('/media/'):
             return self.get_response(request)
 
-        # 3. Check for valid signed cookie
+        # 3. Check for valid lockdown token (header-based, mobile-friendly)
+        token = request.headers.get('X-Lockdown-Token')
+        if token:
+            try:
+                from django.core import signing
+                value = signing.loads(token, salt='lockdown')
+                if value == 'granted':
+                    return self.get_response(request)
+            except Exception:
+                pass
+
+        # 3b. Fallback: Check for valid signed cookie (backwards compatibility)
         try:
-            # We use 'lockdown_access' as the cookie name
-            # The value should match the current LOCKDOWN_PASSWORD hash or just be "granted" signed with salt
-            # To be robust, let's sign the actual password hash or a session token.
-            # Simple approach: Sign the string "granted"
             access = request.get_signed_cookie('lockdown_access', salt='lockdown')
             if access == 'granted':
                 return self.get_response(request)

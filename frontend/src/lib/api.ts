@@ -1,4 +1,5 @@
 import { getSession } from "next-auth/react";
+import { getLockdownToken } from "@/contexts/LockdownContext";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api';
 
@@ -15,10 +16,17 @@ async function getAuthHeaders() {
     } else {
         console.warn('⚠️ No accessToken in session!');
     }
+
+    // Add lockdown token if available
+    const lockdownToken = getLockdownToken();
+    if (lockdownToken) {
+        headers['X-Lockdown-Token'] = lockdownToken;
+    }
+
     return headers;
 }
 
-// Wrapper for fetch that automatically includes credentials for lockdown cookie
+// Wrapper for fetch that automatically includes auth headers
 async function apiFetch(url: string, options: RequestInit = {}) {
     const headers = await getAuthHeaders();
     return fetch(url, {
@@ -27,7 +35,6 @@ async function apiFetch(url: string, options: RequestInit = {}) {
             ...headers,
             ...(options.headers || {}),
         },
-        credentials: 'include', // Always include cookies for lockdown
     });
 }
 

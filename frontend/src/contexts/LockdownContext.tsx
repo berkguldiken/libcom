@@ -6,47 +6,54 @@ import LockdownScreen from '@/components/LockdownScreen';
 interface LockdownContextType {
     isLocked: boolean;
     unlock: (password: string) => Promise<boolean>;
+    lockdownToken: string | null;
 }
 
 const LockdownContext = createContext<LockdownContextType | undefined>(undefined);
 
+// Export token getter for use in api.ts
+export function getLockdownToken(): string | null {
+    if (typeof window === 'undefined') return null;
+    return localStorage.getItem('lockdown_token');
+}
+
 export function LockdownProvider({ children }: { children: React.ReactNode }) {
     const [isLocked, setIsLocked] = useState(true);
     const [isLoading, setIsLoading] = useState(true);
+    const [lockdownToken, setLockdownToken] = useState<string | null>(null);
 
     useEffect(() => {
         const checkSession = async () => {
-            try {
-                const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api';
-                // Use /api/settings as a probe. It requires the lockdown cookie.
-                const res = await fetch(`${apiUrl}/settings`, {
-                    credentials: 'include' // Send cookies
-                });
+            // Check if we have a stored token
+            const storedToken = localStorage.getItem('lockdown_token');
 
-                if (res.status === 403) {
-                    // Access denied by lockdown middleware
-                    setIsLocked(true);
-                    localStorage.removeItem('site_unlocked');
-                } else if (res.ok) {
-                    // Access granted
-                    setIsLocked(false);
-                    localStorage.setItem('site_unlocked', 'true');
-                } else {
-                    // Other error (e.g. 500), fallback to localStorage
-                    const unlocked = localStorage.getItem('site_unlocked');
-                    if (unlocked === 'true') {
+            if (storedToken) {
+                try {
+                    const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api';
+                    // Verify the token is still valid by making a test request
+                    const res = await fetch(`${apiUrl}/settings`, {
+                        headers: {
+                            'X-Lockdown-Token': storedToken
+                        }
+                    });
+
+                    if (res.ok) {
+                        // Token is valid
+                        setLockdownToken(storedToken);
                         setIsLocked(false);
+                    } else if (res.status === 403) {
+                        // Token is invalid or expired
+                        localStorage.removeItem('lockdown_token');
+                        setIsLocked(true);
                     }
-                }
-            } catch (error) {
-                // Network error, fallback to localStorage
-                const unlocked = localStorage.getItem('site_unlocked');
-                if (unlocked === 'true') {
+                } catch (error) {
+                    // Network error - trust the stored token
+                    setLockdownToken(storedToken);
                     setIsLocked(false);
                 }
-            } finally {
-                setIsLoading(false);
             }
+
+            setIsLoading(false);
         };
 
         checkSession();
@@ -59,14 +66,15 @@ export function LockdownProvider({ children }: { children: React.ReactNode }) {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ password }),
-                credentials: 'include', // Important for cookies
             });
 
             const data = await res.json();
 
-            if (data.success) {
+            if (data.success && data.token) {
+                // Store the token in localStorage
+                localStorage.setItem('lockdown_token', data.token);
+                setLockdownToken(data.token);
                 setIsLocked(false);
-                localStorage.setItem('site_unlocked', 'true');
                 return true;
             }
             return false;
@@ -85,7 +93,7 @@ export function LockdownProvider({ children }: { children: React.ReactNode }) {
     }
 
     return (
-        <LockdownContext.Provider value={{ isLocked, unlock }}>
+        <LockdownContext.Provider value={{ isLocked, unlock, lockdownToken }}>
             {children}
         </LockdownContext.Provider>
     );
@@ -98,3 +106,4 @@ export function useLockdown() {
     }
     return context;
 }
+
