@@ -29,13 +29,22 @@ async function getAuthHeaders() {
 // Wrapper for fetch that automatically includes auth headers
 async function apiFetch(url: string, options: RequestInit = {}) {
     const headers = await getAuthHeaders();
-    return fetch(url, {
+    const res = await fetch(url, {
         ...options,
         headers: {
             ...headers,
             ...(options.headers || {}),
         },
     });
+
+    if (res.status === 401) {
+        console.warn('⚠️ API returned 401 - Dispatching auth:error');
+        if (typeof window !== 'undefined') {
+            window.dispatchEvent(new Event('auth:error'));
+        }
+    }
+
+    return res;
 }
 
 

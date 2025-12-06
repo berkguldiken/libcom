@@ -12,6 +12,7 @@ export const metadata: Metadata = {
 };
 
 import { LockdownProvider } from "@/contexts/LockdownContext";
+import SessionManager from "@/components/SessionManager";
 
 export default function RootLayout({
   children,
@@ -24,6 +25,7 @@ export default function RootLayout({
         <AuthProvider>
           <SettingsProvider>
             <LockdownProvider>
+              <SessionManager />
               {children}
             </LockdownProvider>
           </SettingsProvider>
