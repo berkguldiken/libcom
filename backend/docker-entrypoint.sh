@@ -20,7 +20,8 @@ fi
 
 # Run migrations (Safe to run on restart for small apps, but ideally separate job)
 echo "📦 Running database migrations..."
-python manage.py migrate --noinput
+# Use || true so container starts even if DB config is missing (common on first deploy)
+python manage.py migrate --noinput || echo "⚠️ Migration failed (Database config missing?) - Continuing to start server..."
 
 # Initialize default sources
 echo "🔧 Initializing default sources..."
