@@ -171,7 +171,7 @@ class ManhuaUSScraper(BaseScraper):
                 ch_title = link.get_text(strip=True)
                 
                 # Extract chapter number
-                number_match = re.search(r'chapter[- ](\\d+(?:\\.\\d+)?)', ch_title, re.IGNORECASE)
+                number_match = re.search(r'chapter[- ]?(\d+(?:\.\d+)?)', ch_title, re.IGNORECASE)
                 number = number_match.group(1) if number_match else "0"
                 
                 external_id = ch_url.rstrip('/').split('/')[-1]

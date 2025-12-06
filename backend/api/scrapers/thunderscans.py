@@ -90,7 +90,7 @@ class ThunderScansScraper(BaseScraper):
             # Cover
             img_el = soup.select_one("div.thumb img")
             cover_image = None
-            if img:
+            if img_el:
                 cover_image = img_el.get('data-src') or img_el.get('src')
             
             # Author
@@ -127,7 +127,7 @@ class ThunderScansScraper(BaseScraper):
                         continue
                     
                     # Extract chapter number
-                    number_match = re.search(r'chapter[- ](\\d+(?:\\.\\d+)?)', ch_title, re.IGNORECASE)
+                    number_match = re.search(r'chapter[- ]?(\d+(?:\.\d+)?)', ch_title, re.IGNORECASE)
                     number = number_match.group(1) if number_match else "0"
                     
                     external_id = ch_url.rstrip('/').split('/')[-1]
