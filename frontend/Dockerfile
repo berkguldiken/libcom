@@ -15,6 +15,11 @@ COPY . .
 # Build the application
 # Note: Ensure "output: 'standalone'" is set in next.config.ts/js for smaller images
 ENV NEXT_TELEMETRY_DISABLED 1
+
+# Accept build arguments
+ARG NEXT_PUBLIC_API_URL
+ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
+
 RUN npm run build
 
 # Production image

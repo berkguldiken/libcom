@@ -1,7 +1,7 @@
 steps:
   # 1. Build Frontend Image
   - name: 'gcr.io/cloud-builders/docker'
-    args: ['build', '-t', 'gcr.io/$PROJECT_ID/libcom-frontend', 'frontend']
+    args: ['build', '--build-arg', 'NEXT_PUBLIC_API_URL=$_API_URL', '-t', 'gcr.io/$PROJECT_ID/libcom-frontend', 'frontend']
 
   # 2. Push Frontend Image
   - name: 'gcr.io/cloud-builders/docker'
@@ -59,6 +59,7 @@ images:
 
 substitutions:
   _REGION: europe-west3
+  _API_URL: https://libcom-backend-1092220029674.europe-west3.run.app/api
 
 options:
   logging: CLOUD_LOGGING_ONLY
