@@ -107,7 +107,8 @@ def verify_lockdown(request, payload: LockdownVerifySchema):
             salt='lockdown',
             max_age=60 * 60 * 24 * 30, # 30 days persistence
             httponly=True,
-            samesite='Lax'
+            secure=True,        # Required for SameSite=None
+            samesite='None'     # Allow cross-origin requests
         )
         return response
     
