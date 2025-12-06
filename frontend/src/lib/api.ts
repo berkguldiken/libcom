@@ -1,0 +1,262 @@
+import { getSession } from "next-auth/react";
+
+const API_BASE = 'http://localhost:8000/api';
+
+async function getAuthHeaders() {
+    const session = await getSession();
+    console.log('🔍 SESSION in getAuthHeaders:', session);
+    console.log('🔍 accessToken:', (session as any)?.accessToken);
+    const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+    };
+    if (session && (session as any).accessToken) {
+        headers['Authorization'] = `Bearer ${(session as any).accessToken}`;
+        console.log('✅ Added Authorization header');
+    } else {
+        console.warn('⚠️ No accessToken in session!');
+    }
+    return headers;
+}
+
+// Wrapper for fetch that automatically includes credentials for lockdown cookie
+async function apiFetch(url: string, options: RequestInit = {}) {
+    const headers = await getAuthHeaders();
+    return fetch(url, {
+        ...options,
+        headers: {
+            ...headers,
+            ...(options.headers || {}),
+        },
+        credentials: 'include', // Always include cookies for lockdown
+    });
+}
+
+
+export async function fetchMangas(search?: string) {
+    const params = new URLSearchParams();
+    if (search) params.append('search', search);
+
+    // Remove Content-Type for GET requests if not needed, but it doesn't hurt usually.
+    // Actually fetch doesn't send Content-Type for GET unless body is present? No.
+
+    const res = await apiFetch(`${API_BASE}/manga?${params.toString()}`);
+    if (!res.ok) throw new Error('Failed to fetch mangas');
+    return res.json();
+}
+
+export async function fetchMangaDetails(id: number) {
+    const res = await apiFetch(`${API_BASE}/manga/${id}`);
+    if (!res.ok) throw new Error('Failed to fetch manga details');
+    return res.json();
+}
+
+export async function fetchSources() {
+    const res = await apiFetch(`${API_BASE}/sources`);
+    if (!res.ok) throw new Error('Failed to fetch sources');
+    return res.json();
+}
+
+export async function createSource(name: string, base_url: string) {
+    const res = await apiFetch(`${API_BASE}/sources`, {
+        method: 'POST',
+        body: JSON.stringify({ name, base_url }),
+    });
+    if (!res.ok) throw new Error('Failed to create source');
+    return res.json();
+}
+
+export async function fetchLatestUpdates(source?: string, offset: number = 0, limit: number = 20) {
+    const params = new URLSearchParams();
+    if (source) params.append('source', source);
+    params.append('offset', offset.toString());
+    params.append('limit', limit.toString());
+
+    const res = await apiFetch(`${API_BASE}/manga/latest?${params.toString()}`);
+    if (!res.ok) throw new Error('Failed to fetch latest updates');
+    return res.json();
+}
+
+export async function importManga(source: string, url: string, external_id: string) {
+    console.log('Importing manga with payload:', { source, url, external_id });
+    const res = await apiFetch(`${API_BASE}/manga/import`, {
+        method: 'POST',
+        body: JSON.stringify({ source, url, external_id }),
+    });
+    if (!res.ok) {
+        const text = await res.text();
+        console.error('Import failed:', res.status, text);
+        throw new Error(`Failed to import manga: ${res.status} ${text}`);
+    }
+    return res.json();
+}
+
+export async function fetchChapterImages(source: string, url: string) {
+    const params = new URLSearchParams();
+    params.append('source', source);
+    params.append('url', url);
+
+    const res = await apiFetch(`${API_BASE}/manga/chapter/images?${params.toString()}`);
+    if (!res.ok) throw new Error('Failed to fetch chapter images');
+    return res.json();
+}
+
+export async function updateHistory(mangaId: number, chapterId: number, page: number = 1) {
+    const res = await apiFetch(`${API_BASE}/history`, {
+        method: 'POST',
+        body: JSON.stringify({ manga_id: mangaId, chapter_id: chapterId, page }),
+    });
+    if (!res.ok) throw new Error('Failed to update history');
+    return res.json();
+}
+
+export async function fetchHistory(limit: number = 10, offset: number = 0) {
+    const params = new URLSearchParams();
+    params.append('limit', limit.toString());
+    params.append('offset', offset.toString());
+
+    const res = await apiFetch(`${API_BASE}/history?${params.toString()}`);
+    if (!res.ok) throw new Error('Failed to fetch history');
+    return res.json();
+}
+
+export async function deleteHistory(historyId: number) {
+    const res = await apiFetch(`${API_BASE}/history/${historyId}`, {
+        method: 'DELETE',
+    });
+    if (!res.ok) throw new Error('Failed to delete history');
+    return res.json();
+}
+
+export async function fetchLibrary() {
+    const res = await apiFetch(`${API_BASE}/library`);
+    if (!res.ok) throw new Error('Failed to fetch library');
+    return res.json();
+}
+
+export async function updateLibraryStatus(mangaId: number, status: string) {
+    const res = await apiFetch(`${API_BASE}/library`, {
+        method: 'POST',
+        body: JSON.stringify({ manga_id: mangaId, status }),
+    });
+    if (!res.ok) throw new Error('Failed to update library status');
+    return res.json();
+}
+
+export async function removeFromLibrary(mangaId: number) {
+    const res = await apiFetch(`${API_BASE}/library/${mangaId}`, {
+        method: 'DELETE',
+    });
+    if (!res.ok) throw new Error('Failed to remove from library');
+    return res.json();
+}
+
+export function getProxyImageUrl(url: string, source: string) {
+    return `${API_BASE}/proxy/image?url=${encodeURIComponent(url)}&source=${source}`;
+}
+
+// Settings API
+export interface UserSettings {
+    id: number;
+    ui_size: string;
+    show_background_effects: boolean;
+    reader_image_size: number;
+    updated_at: string;
+}
+
+export async function fetchSettings(): Promise<UserSettings> {
+    const res = await apiFetch(`${API_BASE}/settings`);
+    if (!res.ok) throw new Error('Failed to fetch settings');
+    return res.json();
+}
+
+export async function updateSettings(settings: Partial<Omit<UserSettings, 'id' | 'updated_at'>>): Promise<UserSettings> {
+    const res = await apiFetch(`${API_BASE}/settings`, {
+        method: 'POST',
+        body: JSON.stringify(settings),
+    });
+    if (!res.ok) throw new Error('Failed to update settings');
+    return res.json();
+}
+
+export async function searchRemoteManga(source: string, query: string) {
+    const params = new URLSearchParams();
+    params.append('source', source);
+    params.append('query', query);
+
+    const res = await apiFetch(`${API_BASE}/search/remote?${params.toString()}`);
+    if (!res.ok) throw new Error('Failed to search remote manga');
+    return res.json();
+}
+
+export async function searchManga(query: string, source?: string, limit: number = 20) {
+    const params = new URLSearchParams();
+    params.append('q', query);
+    if (source) params.append('source', source);
+    params.append('limit', limit.toString());
+
+    const res = await apiFetch(`${API_BASE}/manga/search?${params.toString()}`);
+    if (!res.ok) throw new Error('Failed to search manga');
+    return res.json();
+}
+
+export async function searchMangaBySource(source: string, query: string) {
+    const params = new URLSearchParams();
+    params.append('source', source);
+    params.append('query', query);
+
+    const res = await apiFetch(`${API_BASE}/manga/search-by-source?${params.toString()}`);
+    if (!res.ok) throw new Error('Failed to search manga by source');
+    return res.json();
+}
+
+// --- Cross-Source Manga Linking ---
+
+export interface LinkedSource {
+    manga_id: number;
+    source: string;
+    url: string;
+    title: string;
+}
+
+export async function linkMangaToSource(mangaId: number, targetSource: string, targetUrl: string) {
+    const res = await apiFetch(`${API_BASE}/manga/${mangaId}/link-source`, {
+        method: 'POST',
+        body: JSON.stringify({ target_source: targetSource, target_url: targetUrl }),
+    });
+    if (!res.ok) {
+        const error = await res.json();
+        throw new Error(error.error || 'Failed to link manga');
+    }
+    return res.json();
+}
+
+export async function fetchLinkedSources(mangaId: number): Promise<LinkedSource[]> {
+    const res = await apiFetch(`${API_BASE}/manga/${mangaId}/linked-sources`);
+    if (!res.ok) throw new Error('Failed to fetch linked sources');
+    return res.json();
+}
+
+// --- Canonical Manga Grouping ---
+
+export interface CanonicalManga {
+    id: number;
+    title: string;
+    description: string | null;
+    cover_image: string | null;
+    mangas: any[];  // Array of Manga from different sources
+    created_at: string;
+    updated_at: string;
+}
+
+export async function fetchCanonicalManga(limit: number = 50): Promise<CanonicalManga[]> {
+    const params = new URLSearchParams();
+    params.append('limit', limit.toString());
+
+    const res = await apiFetch(`${API_BASE}/canonical-manga/latest?${params.toString()}`);
+    if (!res.ok) throw new Error('Failed to fetch canonical manga');
+    return res.json();
+}
+
+
+
+
