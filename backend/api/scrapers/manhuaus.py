@@ -170,9 +170,17 @@ class ManhuaUSScraper(BaseScraper):
                 ch_url = link.get('href', '')
                 ch_title = link.get_text(strip=True)
                 
-                # Extract chapter number
-                number_match = re.search(r'chapter[- ]?(\d+(?:\.\d+)?)', ch_title, re.IGNORECASE)
-                number = number_match.group(1) if number_match else "0"
+                # Extract chapter number from title or URL
+                number = "0"
+                # Try extracting from title first
+                number_match = re.search(r'chapter\s*[- ]?\s*(\d+(?:\.\d+)?)', ch_title, re.IGNORECASE)
+                if number_match:
+                    number = number_match.group(1)
+                else:
+                    # Fallback: extract from URL (chapter-88 or chapter88)
+                    url_match = re.search(r'chapter-?(\d+(?:\.\d+)?)', ch_url, re.IGNORECASE)
+                    if url_match:
+                        number = url_match.group(1)
                 
                 external_id = ch_url.rstrip('/').split('/')[-1]
                 
@@ -214,6 +222,16 @@ class ManhuaUSScraper(BaseScraper):
                 )
                 if img_url and img_url.startswith('http') and 'loading' not in img_url.lower():
                     images.append(img_url.strip())
+            
+            # If no images found, try extracting from script tags
+            if not images:
+                for script in soup.find_all('script'):
+                    if script.string and 'image' in script.string.lower():
+                        # Try to find image URLs in JavaScript
+                        matches = re.findall(r'https?://[^\s"\'<>]+\.(?:jpg|jpeg|png|webp|gif)', script.string, re.IGNORECASE)
+                        for url in matches:
+                            if url not in images:
+                                images.append(url)
             
             return images
         except Exception as e:
