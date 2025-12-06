@@ -190,12 +190,20 @@ class ThunderScansScraper(BaseScraper):
             if not images:
                 import json
                 for script in soup.find_all('script'):
-                    if script.string and 'image' in script.string.lower():
-                        # Try to find JSON arrays with image URLs
-                        matches = re.findall(r'https?://[^\s"\'<>]+\.(?:jpg|jpeg|png|webp|gif)', script.string, re.IGNORECASE)
-                        for url in matches:
-                            if url not in images:
-                                images.append(url)
+                    if script.string and 'ts_reader' in script.string:
+                        try:
+                            # Extract JSON from ts_reader.run({...})
+                            # Pattern matches: ts_reader.run({ ... })
+                            json_match = re.search(r'ts_reader\.run\((.+?)\);', script.string)
+                            if json_match:
+                                json_data = json.loads(json_match.group(1))
+                                # The sources array usually has one source with images
+                                if 'sources' in json_data and len(json_data['sources']) > 0:
+                                    images = json_data['sources'][0].get('images', [])
+                                    # Normalize URLs
+                                    images = [img.strip() for img in images if img and img.startswith('http')]
+                        except Exception as e:
+                            logger.error(f"Error parsing ts_reader JSON: {e}")
             
             return images
         except Exception as e:

@@ -220,18 +220,18 @@ class ManhuaUSScraper(BaseScraper):
                     img.get('data-original') or
                     img.get('src')
                 )
-                if img_url and img_url.startswith('http') and 'loading' not in img_url.lower():
-                    images.append(img_url.strip())
-            
-            # If no images found, try extracting from script tags
-            if not images:
+            # If no images found or very few images found (lazy loading), try extracting from script tags
+            if len(images) < 3:
                 for script in soup.find_all('script'):
-                    if script.string and 'image' in script.string.lower():
-                        # Try to find image URLs in JavaScript
-                        matches = re.findall(r'https?://[^\s"\'<>]+\.(?:jpg|jpeg|png|webp|gif)', script.string, re.IGNORECASE)
-                        for url in matches:
-                            if url not in images:
-                                images.append(url)
+                    if script.string:
+                        content = script.string
+                        # Check for common Madara theme variables
+                        if 'chapter_preloaded_images' in content or 'actual_images' in content:
+                            matches = re.findall(r'"(https?://[^"]+\.(?:jpg|jpeg|png|webp|gif))"', content, re.IGNORECASE)
+                            for url in matches:
+                                # Avoid low-res thumbnails
+                                if url not in images and '150x150' not in url and '300x300' not in url:
+                                    images.append(url)
             
             return images
         except Exception as e:
