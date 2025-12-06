@@ -54,3 +54,6 @@ images:
 
 substitutions:
   _REGION: europe-west3
+
+options:
+  logging: CLOUD_LOGGING_ONLY
