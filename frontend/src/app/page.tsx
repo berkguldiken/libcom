@@ -189,9 +189,12 @@ export default function Home() {
           <section className={styles.row}>
             <div className={styles.sectionHeader}>
               <h2 className={styles.rowTitle}>🔥 Latest Updates</h2>
-              <div className={styles.filterButtons}>
+              <div className="flex gap-2 flex-wrap overflow-x-auto pb-2 scrollbar-thin scrollbar-track-transparent scrollbar-thumb-zinc-700">
                 <button
-                  className={`${styles.filterBtn} ${selectedSource === 'all' ? styles.active : ''}`}
+                  className={`px-4 py-2 rounded-full text-sm font-semibold transition-all duration-300 border ${selectedSource === 'all'
+                      ? 'bg-gradient-to-r from-blue-500 via-indigo-500 to-purple-500 border-blue-400 text-white shadow-lg shadow-blue-500/30'
+                      : 'bg-white/5 border-white/10 text-zinc-400 hover:bg-white/10 hover:border-blue-400/50 hover:text-blue-400'
+                    }`}
                   onClick={() => handleSourceFilter('all')}
                 >
                   All
@@ -199,7 +202,10 @@ export default function Home() {
                 {availableSources.map(source => (
                   <button
                     key={source.id}
-                    className={`${styles.filterBtn} ${selectedSource === source.id ? styles.active : ''}`}
+                    className={`px-4 py-2 rounded-full text-sm font-semibold transition-all duration-300 border ${selectedSource === source.id
+                        ? 'bg-gradient-to-r from-blue-500 via-indigo-500 to-purple-500 border-blue-400 text-white shadow-lg shadow-blue-500/30'
+                        : 'bg-white/5 border-white/10 text-zinc-400 hover:bg-white/10 hover:border-blue-400/50 hover:text-blue-400'
+                      }`}
                     onClick={() => handleSourceFilter(source.id)}
                   >
                     {source.name}
