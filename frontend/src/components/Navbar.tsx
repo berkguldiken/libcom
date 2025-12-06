@@ -96,6 +96,15 @@ export default function Navbar({ showLogo = true }: NavbarProps) {
                     <Link href="/" className={styles.mobileLink}>Home</Link>
                     <Link href="/library" className={styles.mobileLink}>Library</Link>
                     <Link href="/history" className={styles.mobileLink}>History</Link>
+
+                    {/* Mobile Auth Button */}
+                    {status === 'loading' ? (
+                        <button className={styles.mobileAuthButton} disabled>...</button>
+                    ) : session ? (
+                        <button onClick={() => signOut()} className={styles.mobileAuthButton}>Sign Out</button>
+                    ) : (
+                        <button onClick={() => signIn('google')} className={styles.mobileAuthButton}>Sign In</button>
+                    )}
                 </div>
             </div>
         </nav>
