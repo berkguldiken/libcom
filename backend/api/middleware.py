@@ -37,6 +37,10 @@ class LockdownMiddleware:
         # Allow static/media files if served by Django (usually dev only)
         if path.startswith('/static/') or path.startswith('/media/'):
             return self.get_response(request)
+        
+        # Allow image proxy (img src can't send custom headers)
+        if '/proxy/image' in path:
+            return self.get_response(request)
 
         # 3. Check for valid lockdown token (header-based, mobile-friendly)
         token = request.headers.get('X-Lockdown-Token')
