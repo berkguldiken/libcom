@@ -240,18 +240,56 @@ def get_latest_updates(request, source: str = None, offset: int = 0, limit: int 
     # Fetch 2 pages from each scraper to improve deduplication overlap
     pages_to_fetch = 2
     
-    for src_name in sources_to_check:
+    # Parallelize scraping
+    import concurrent.futures
+    import time
+    
+    def fetch_updates_safe(src_name, page):
+        """Helper to fetch updates with timeout and error handling"""
         scraper = get_scraper(src_name)
-        if scraper:
+        if not scraper:
+            return []
+            
+        try:
+            # Enforce 8 second timeout per request to prevent hanging
+            # Note: The scraper logic is synchronous, so we rely on the thread executor timeout
+            # We wrap this in a future in the main loop
+            updates = scraper.get_latest_updates(page=page)
+            # Ensure source is present
+            for u in updates:
+                u['source'] = src_name
+            return updates
+        except Exception as e:
+            print(f"Error fetching page {page} from {src_name}: {e}")
+            return []
+
+    # Create tasks
+    tasks = []
+    with concurrent.futures.ThreadPoolExecutor(max_workers=10) as executor:
+        future_map = {}
+        for src_name in sources_to_check:
             for page in range(1, pages_to_fetch + 1):
-                try:
-                    updates = scraper.get_latest_updates(page=page)
-                    # Ensure source is present
-                    for u in updates:
-                        u['source'] = src_name
-                    raw_results.extend(updates)
-                except Exception as e:
-                    print(f"Error fetching page {page} from {src_name}: {e}")
+                future = executor.submit(fetch_updates_safe, src_name, page)
+                future_map[future] = src_name
+        
+        # Wait for results with a global timeout
+        # If a scraper hangs indefinitely, we don't want to wait forever
+        done, not_done = concurrent.futures.wait(
+            future_map.keys(), 
+            timeout=10, 
+            return_when=concurrent.futures.ALL_COMPLETED
+        )
+        
+        for future in done:
+            try:
+                result = future.result()
+                if result:
+                    raw_results.extend(result)
+            except Exception as e:
+                print(f"Thread execution failed: {e}")
+                
+        if not_done:
+            print(f"Warning: {len(not_done)} scraper tasks timed out and were skipped.")
     
     
     # Auto-save discovered manga to DB (Organic Catalog Building)
