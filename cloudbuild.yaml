@@ -32,7 +32,7 @@ steps:
       # Set default env vars here or in Console for secrets
       # Secrets from Secret Manager
       - '--set-secrets'
-      - 'DATABASE_URL=LIBCOM_DATABASE_URL:latest,SECRET_KEY=LIBCOM_SECRET_KEY:latest,GOOGLE_CLIENT_ID=LIBCOM_GOOGLE_ID:latest,GOOGLE_CLIENT_SECRET=LIBCOM_GOOGLE_SECRET:latest,CORS_ALLOWED_ORIGINS=LIBCOM_CORS_ALLOWED_ORIGINS:latest'
+      - 'DATABASE_URL=LIBCOM_DATABASE_URL:latest,SECRET_KEY=LIBCOM_SECRET_KEY:latest,GOOGLE_CLIENT_ID=LIBCOM_GOOGLE_ID:latest,GOOGLE_CLIENT_SECRET=LIBCOM_GOOGLE_SECRET:latest,CORS_ALLOWED_ORIGINS=LIBCOM_CORS_ALLOWED_ORIGINS:latest,LOCKDOWN_PASSWORD=LIBCOM_LOCKDOWN_PASSWORD:latest'
       - '--update-env-vars' # Use update to preserve other non-secret vars if any
       - 'DEBUG=False'
 
