@@ -7,6 +7,7 @@ import styles from './page.module.css';
 import type { Chapter, MangaDetail } from '@/types';
 import LoadingSpinner from '@/components/LoadingSpinner';
 import { useSettings } from '@/contexts/SettingsContext';
+import { getProxyImageUrl } from '@/lib/api';
 
 export default function Reader() {
     const searchParams = useSearchParams();
@@ -321,7 +322,7 @@ export default function Reader() {
                             <img
                                 key={idx}
                                 data-index={idx}
-                                src={`http://localhost:8000/api/proxy/image?url=${encodeURIComponent(img)}&source=${source}`}
+                                src={getProxyImageUrl(img, source || '')}
                                 alt={`Page ${idx + 1}`}
                                 className={styles.pageImage}
                                 style={{
