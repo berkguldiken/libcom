@@ -220,6 +220,11 @@ class ManhuaUSScraper(BaseScraper):
                     img.get('data-original') or
                     img.get('src')
                 )
+                
+                if img_url:
+                    img_url = img_url.strip()
+                    if img_url.startswith('http') and 'loading' not in img_url.lower():
+                        images.append(img_url)
             # If no images found or very few images found (lazy loading), try extracting from script tags
             if len(images) < 3:
                 for script in soup.find_all('script'):
