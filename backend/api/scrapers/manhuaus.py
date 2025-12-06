@@ -201,11 +201,18 @@ class ManhuaUSScraper(BaseScraper):
         
         try:
             images = []
-            img_elements = soup.select("div.page-break img, div.reading-content img, .wp-manga-chapter-img")
+            # Try multiple selectors for different page layouts
+            img_elements = soup.select("div.page-break img, div.reading-content img, .wp-manga-chapter-img, .reading-content .page-break img, img.wp-manga-chapter-img")
             
             for img in img_elements:
-                img_url = img.get('data-src') or img.get('src')
-                if img_url and img_url.startswith('http'):
+                # Try various lazy-load attributes
+                img_url = (
+                    img.get('data-src') or 
+                    img.get('data-lazy-src') or 
+                    img.get('data-original') or
+                    img.get('src')
+                )
+                if img_url and img_url.startswith('http') and 'loading' not in img_url.lower():
                     images.append(img_url.strip())
             
             return images

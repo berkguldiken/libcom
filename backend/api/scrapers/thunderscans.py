@@ -115,7 +115,8 @@ class ThunderScansScraper(BaseScraper):
             # Chapters
             chapters = []
             seen_ids = set()
-            chapter_items = soup.select("div.eph-num a, div.cl ul li, div.chbox .eph-num a")
+            # Try multiple selectors for different page layouts
+            chapter_items = soup.select("ul.clstyle li a, div.eph-num a, .chbox a, #chapterlist li a")
             
             for item in chapter_items:
                 try:
