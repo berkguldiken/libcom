@@ -1,0 +1,35 @@
+#!/bin/bash
+set -e
+
+echo "🚀 Starting Libcom Backend..."
+
+# Initialize PORT variable (default to 8000)
+PORT=${PORT:-8000}
+
+# Optional: Wait for database (skip if DB_HOST is not set or if using Cloud SQL Proxy)
+if [ -n "$DB_HOST" ]; then
+    echo "⏳ Waiting for database at $DB_HOST..."
+    # Only try to wait if nc is installed and we have a host
+    if command -v nc &> /dev/null; then
+        while ! nc -z $DB_HOST ${DB_PORT:-5432}; do
+            sleep 0.1
+        done
+        echo "✅ Database is ready!"
+    fi
+fi
+
+# Run migrations (Safe to run on restart for small apps, but ideally separate job)
+echo "📦 Running database migrations..."
+python manage.py migrate --noinput
+
+# Initialize default sources
+echo "🔧 Initializing default sources..."
+python manage.py init_sources
+
+# Collect static files
+echo "📁 Collecting static files..."
+python manage.py collectstatic --noinput || true
+
+# Start server
+echo "🌐 Starting Django server on port $PORT..."
+exec gunicorn config.wsgi:application --bind 0.0.0.0:$PORT --workers 3

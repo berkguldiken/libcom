@@ -1,0 +1,225 @@
+import requests
+from bs4 import BeautifulSoup
+from .base import BaseScraper
+import logging
+import re
+
+logger = logging.getLogger(__name__)
+
+class ThunderScansScraper(BaseScraper):
+    """
+    Thunder Scans scraper - MangaThemesia WordPress theme
+    """
+    def __init__(self):
+        super().__init__("https://en-thunderscans.com")
+        self.session = requests.Session()
+        self.manga_path = "/comics"  # Thunder Scans uses /comics instead of /manga
+        self.headers = {
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+            "Accept-Language": "en-US,en;q=0.9",
+            "Referer": f"{self.base_url}/",
+        }
+        self.session.headers.update(self.headers)
+    
+    def _get_soup(self, url):
+        """Fetch and parse HTML"""
+        try:
+            response = self.session.get(url, timeout=15)
+            response.raise_for_status()
+            return BeautifulSoup(response.text, "html.parser")
+        except requests.RequestException as e:
+            logger.error(f"Error fetching {url}: {e}")
+            return None
+    
+    def search(self, query):
+        """Search for manga"""
+        url = f"{self.base_url}/?s={query}"
+        soup = self._get_soup(url)
+        if not soup:
+            return []
+        
+        results = []
+        # MangaThemesia uses similar selectors to Madara
+        items = soup.select("div.bsx, div.listupd article")
+        
+        for item in items:
+            try:
+                link = item.select_one("a")
+                if not link:
+                    continue
+                
+                title_el = item.select_one(".tt, .entry-title")
+                title = title_el.get_text(strip=True) if title_el else link.get('title', 'Unknown')
+                manga_url = link.get('href', '')
+                
+                img = item.select_one("img")
+                cover_image = None
+                if img:
+                    cover_image = img.get('data-src') or img.get('src')
+                
+                external_id = manga_url.rstrip('/').split('/')[-1]
+                
+                results.append({
+                    'title': title,
+                    'url': manga_url,
+                    'cover_image': cover_image,
+                    'external_id': external_id
+                })
+            except Exception as e:
+                logger.warning(f"Error parsing search result: {e}")
+                continue
+        
+        return results
+    
+    def get_manga_details(self, manga_url):
+        """Get manga details"""
+        soup = self._get_soup(manga_url)
+        if not soup:
+            return None
+        
+        try:
+            # Title
+            title_el = soup.select_one("h1.entry-title")
+            title = title_el.get_text(strip=True) if title_el else "Unknown"
+            
+            # Description
+            desc_el = soup.select_one("div.entry-content, div[itemprop='description']")
+            description = desc_el.get_text(strip=True) if desc_el else ""
+            
+            # Cover
+            img_el = soup.select_one("div.thumb img")
+            cover_image = None
+            if img:
+                cover_image = img_el.get('data-src') or img_el.get('src')
+            
+            # Author
+            author_el = soup.select_one("span:contains('Author') + span, .infox span:contains('Author') i")
+            author = author_el.get_text(strip=True) if author_el else "Unknown"
+            
+            # Status
+            status_el = soup.select_one("span:contains('Status') + span, .infox span:contains('Status') i")
+            status_text = status_el.get_text(strip=True) if status_el else "Unknown"
+            status_map = {
+                "ongoing": "Ongoing",
+                "completed": "Completed",
+                "hiatus": "Hiatus",
+                "dropped": "Cancelled"
+            }
+            status = "Unknown"
+            for key, value in status_map.items():
+                if key in status_text.lower():
+                    status = value
+                    break
+            
+            # Chapters
+            chapters = []
+            seen_ids = set()
+            chapter_items = soup.select("div.eph-num a, div.cl ul li, div.chbox .eph-num a")
+            
+            for item in chapter_items:
+                try:
+                    ch_url = item.get('href', '')
+                    ch_title = item.get_text(strip=True)
+                    
+                    # Skip paid chapters (class 'paid')
+                    if 'paid' in item.get('class', []):
+                        continue
+                    
+                    # Extract chapter number
+                    number_match = re.search(r'chapter[- ](\\d+(?:\\.\\d+)?)', ch_title, re.IGNORECASE)
+                    number = number_match.group(1) if number_match else "0"
+                    
+                    external_id = ch_url.rstrip('/').split('/')[-1]
+                    
+                    if external_id in seen_ids:
+                        continue
+                    seen_ids.add(external_id)
+                    
+                    chapters.append({
+                        'number': number,
+                        'title': ch_title,
+                        'url': ch_url,
+                        'external_id': external_id,
+                        'published_at': None
+                    })
+                except Exception as e:
+                    logger.warning(f"Error parsing chapter: {e}")
+                    continue
+            
+            return {
+                'title': title,
+                'description': description,
+                'cover_image': cover_image,
+                'author': author,
+                'status': status,
+                'chapters': chapters
+            }
+        except Exception as e:
+            logger.error(f"Error parsing Thunder Scans details: {e}")
+            import traceback
+            logger.error(traceback.format_exc())
+            return None
+    
+    def get_chapter_images(self, chapter_url):
+        """Get chapter images"""
+        soup = self._get_soup(chapter_url)
+        if not soup:
+            return []
+        
+        try:
+            images = []
+            img_elements = soup.select("#readerarea img, div.rdminimal img")
+            
+            for img in img_elements:
+                img_url = img.get('data-src') or img.get('src')
+                if img_url and img_url.startswith('http'):
+                    images.append(img_url.strip())
+            
+            return images
+        except Exception as e:
+            logger.error(f"Error parsing chapter images: {e}")
+            return []
+    
+    def get_latest_updates(self, page=1):
+        """Get latest updates"""
+        try:
+            url = f"{self.base_url}{self.manga_path}"
+            soup = self._get_soup(url)
+            if not soup:
+                return []
+            
+            results = []
+            items = soup.select("div.bsx, div.listupd article")
+            
+            for item in items:
+                try:
+                    link = item.select_one("a")
+                    if not link:
+                        continue
+                    
+                    manga_url = link.get('href', '')
+                    title_el = item.select_one(".tt, .entry-title")
+                    title = title_el.get_text(strip=True) if title_el else link.get('title', 'Unknown')
+                    
+                    img = item.select_one("img")
+                    cover_image = None
+                    if img:
+                        cover_image = img.get('data-src') or img.get('src')
+                    
+                    results.append({
+                        'title': title,
+                        'url': manga_url,
+                        'cover_image': cover_image,
+                        'latest_chapter': "Latest",
+                        'published_at': "Recently",
+                        'source': 'thunderscans'
+                    })
+                except Exception as e:
+                    logger.warning(f"Error parsing latest update: {e}")
+                    continue
+            
+            return results
+        except Exception as e:
+            logger.error(f"Error getting Thunder Scans latest updates: {e}")
+            return []

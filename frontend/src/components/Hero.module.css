@@ -1,0 +1,142 @@
+.container {
+    height: 60vh;
+    position: relative;
+    overflow: hidden;
+    margin-bottom: 2rem;
+}
+
+@media (max-width: 768px) {
+    .container {
+        height: 35vh;
+        /* Reduced from 50vh to take less vertical space */
+        min-height: 300px;
+        /* Reduced from 400px */
+    }
+}
+
+.background {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background-image: url('/hero_bg.png');
+    background-size: cover;
+    background-position: center;
+    background-attachment: fixed;
+    z-index: 0;
+}
+
+.overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(to bottom,
+            rgba(20, 20, 20, 0.4) 0%,
+            rgba(20, 20, 20, 0.6) 50%,
+            var(--background-base) 100%);
+    backdrop-filter: blur(2px);
+}
+
+.content {
+    position: relative;
+    z-index: 2;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.centerContent {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2rem;
+    text-align: center;
+    width: 100%;
+}
+
+@media (max-width: 768px) {
+    .centerContent {
+        gap: 4rem;
+        /* Increased from 2.5rem to push title much further below logo */
+        padding: 0 0rem;
+    }
+}
+
+.placeholder {
+    width: 150px;
+    height: 150px;
+    margin-bottom: 2rem;
+}
+
+@media (max-width: 768px) {
+    .placeholder {
+        width: 100px;
+        height: 100px;
+        margin-bottom: 1.5rem;
+    }
+}
+
+.logoContainer {
+    position: relative;
+    width: 150px;
+    height: 150px;
+    will-change: transform, opacity;
+    transition: transform 0.1s ease-out, opacity 0.1s ease-out;
+}
+
+@media (max-width: 768px) {
+    .logoContainer {
+        position: relative;
+        object-fit: contain;
+        width: 100px;
+        height: 100px;
+    }
+}
+
+.logo {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.3));
+}
+
+.ghostLogo {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    opacity: 0;
+    pointer-events: none;
+    filter: blur(4px);
+    transform-origin: center;
+    z-index: -1;
+}
+
+.titleWrapper {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    width: 100%;
+    padding: 0 1rem;
+}
+
+.titleWrapper>div {
+    width: 100%;
+    max-width: 900px;
+    display: flex;
+    justify-content: center;
+}
+
+@media (max-width: 768px) {
+    .titleWrapper>div {
+        max-width: 100%;
+        /* Increased from 85% to make text ~35% larger on mobile */
+    }
+}

@@ -1,0 +1,124 @@
+.loading {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+    color: var(--text-secondary);
+}
+
+.container {
+    position: relative;
+    min-height: 100vh;
+}
+
+.backdrop {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 50vh;
+    z-index: -1;
+}
+
+.backdrop img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    filter: blur(20px);
+    opacity: 0.5;
+}
+
+.overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(to bottom, transparent, var(--background-base));
+}
+
+.content {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 100px 2rem 2rem;
+}
+
+.header {
+    display: flex;
+    gap: 2rem;
+    margin-bottom: 4rem;
+}
+
+.poster {
+    width: 250px;
+    border-radius: 8px;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
+}
+
+.info {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+}
+
+.title {
+    font-size: 3rem;
+    font-weight: bold;
+    margin-bottom: 1rem;
+}
+
+.meta {
+    display: flex;
+    gap: 1rem;
+    color: var(--text-secondary);
+    margin-bottom: 1.5rem;
+}
+
+.description {
+    line-height: 1.6;
+    color: var(--text-secondary);
+    max-width: 800px;
+}
+
+.chapters h2 {
+    font-size: 1.5rem;
+    margin-bottom: 1.5rem;
+    border-bottom: 1px solid var(--border-color);
+    padding-bottom: 0.5rem;
+}
+
+.chapterList {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.chapter {
+    display: flex;
+    align-items: center;
+    padding: 1rem;
+    background-color: var(--background-light);
+    border-radius: 4px;
+    transition: background-color 0.2s;
+    color: var(--text-primary);
+}
+
+.chapter:hover {
+    background-color: var(--background-lighter);
+}
+
+.chapterNum {
+    font-weight: bold;
+    width: 100px;
+    color: var(--accent-color);
+}
+
+.chapterTitle {
+    flex: 1;
+}
+
+.date {
+    color: var(--text-muted);
+    font-size: 0.9rem;
+}

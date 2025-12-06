@@ -1,0 +1,166 @@
+.container {
+    padding: 80px 40px 40px;
+    min-height: 100vh;
+    background-color: #141414;
+    color: #fff;
+}
+
+.title {
+    font-size: 2.5rem;
+    margin-bottom: 2rem;
+    font-weight: 700;
+}
+
+.tabs {
+    display: flex;
+    gap: 1rem;
+    margin-bottom: 2rem;
+    overflow-x: auto;
+    padding-bottom: 0.5rem;
+}
+
+.tab {
+    background: none;
+    border: 2px solid rgba(77, 168, 255, 0.3);
+    color: #aaa;
+    padding: 0.5rem 1.5rem;
+    border-radius: var(--radius-full);
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 0.3s ease;
+}
+
+.tab.active {
+    background: var(--accent-gradient);
+    color: white;
+    border-color: transparent;
+    box-shadow: 0 4px 12px rgba(77, 168, 255, 0.4);
+}
+
+.tab:hover:not(.active) {
+    border-color: var(--gradient-cyan);
+    background: rgba(77, 168, 255, 0.1);
+    color: #fff;
+}
+
+.grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    gap: 2rem;
+}
+
+.card {
+    text-decoration: none;
+    color: inherit;
+    transition: transform 0.2s;
+}
+
+.card:hover {
+    transform: scale(1.05);
+}
+
+.posterWrapper {
+    position: relative;
+    aspect-ratio: 2/3;
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+    margin-bottom: 0.8rem;
+    transition: transform 0.3s ease;
+}
+
+.posterWrapper:hover {
+    box-shadow: 0 8px 20px rgba(77, 168, 255, 0.3);
+}
+
+.poster {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.statusBadge {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    background: var(--accent-gradient);
+    padding: 4px 8px;
+    border-radius: var(--radius-sm);
+    font-size: 0.7rem;
+    text-transform: capitalize;
+    font-weight: 600;
+}
+
+.unreadBadge {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    background: white;
+    color: #1a1a1a;
+    min-width: 28px;
+    padding: 6px 10px;
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.8rem;
+    font-weight: 900;
+    border: 3px solid #1a1a1a;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.5);
+    cursor: help;
+    z-index: 10;
+    transition: all 0.2s ease;
+}
+
+/* Manga speech bubble tail */
+.unreadBadge::after {
+    content: '';
+    position: absolute;
+    top: -2px;
+    right: 8px;
+    width: 0;
+    height: 0;
+    border-left: 8px solid transparent;
+    border-right: 8px solid transparent;
+    border-bottom: 10px solid #1a1a1a;
+    transform: translateY(-100%);
+}
+
+.unreadBadge::before {
+    content: '';
+    position: absolute;
+    top: 1px;
+    right: 10px;
+    width: 0;
+    height: 0;
+    border-left: 6px solid transparent;
+    border-right: 6px solid transparent;
+    border-bottom: 7px solid white;
+    transform: translateY(-100%);
+    z-index: 1;
+}
+
+.unreadBadge:hover {
+    transform: scale(1.1) rotate(-2deg);
+    box-shadow: 0 5px 15px rgba(0, 0, 0, 0.7);
+}
+
+.mangaTitle {
+    font-size: 1rem;
+    font-weight: 500;
+    margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+}
+
+.loading,
+.empty {
+    text-align: center;
+    color: #666;
+    font-size: 1.2rem;
+    margin-top: 4rem;
+    grid-column: 1 / -1;
+}

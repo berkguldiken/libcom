@@ -1,0 +1,143 @@
+.container {
+    padding: 100px 4% 2rem 4%;
+    max-width: 1400px;
+    margin: 0 auto;
+    min-height: 80vh;
+}
+
+@media (max-width: 768px) {
+    .container {
+        padding-top: 80px;
+        padding-left: 1rem;
+        padding-right: 1rem;
+    }
+}
+
+.container h1 {
+    font-size: 2rem;
+    margin-bottom: 2rem;
+    color: var(--text-primary);
+}
+
+.loading,
+.error,
+.noResults {
+    text-align: center;
+    padding: 3rem;
+    font-size: 1.2rem;
+    color: var(--text-secondary);
+}
+
+.error {
+    color: #ff4444;
+}
+
+/* Use same grid as homepage */
+.updatesGrid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(var(--card-min-width, 200px), 1fr));
+    gap: var(--card-gap, 1.5rem);
+    min-height: 200px;
+}
+
+/* Match homepage update cards exactly */
+.updateCard {
+    position: relative;
+    display: block;
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+    transition: all var(--transition-fast);
+    text-decoration: none;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.updateCard:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 8px 24px rgba(77, 168, 255, 0.3);
+    border-color: var(--gradient-cyan);
+}
+
+.updateImage {
+    width: 100%;
+    aspect-ratio: 2/3;
+    object-fit: cover;
+}
+
+.updateInfo {
+    padding: 1rem;
+}
+
+.updateTitle {
+    font-size: 1rem;
+    font-weight: 700;
+    margin-bottom: 0.5rem;
+    color: var(--text-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+}
+
+.updateMeta {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+    margin-bottom: 0.5rem;
+    flex-wrap: wrap;
+}
+
+.updateBadge {
+    padding: 0.25rem 0.6rem;
+    border-radius: var(--radius-full);
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    opacity: 0.75;
+}
+
+/* Source badge colors - match homepage */
+.source-asura {
+    background: rgba(147, 120, 255, 0.25);
+    border: 1px solid rgba(147, 120, 255, 0.4);
+    color: #c4b3ff;
+}
+
+.source-flame {
+    background: rgba(77, 168, 255, 0.25);
+    border: 1px solid rgba(77, 168, 255, 0.4);
+    color: #8fc9ff;
+}
+
+.source-flamecomics {
+    background: rgba(255, 176, 122, 0.25);
+    border: 1px solid rgba(255, 176, 122, 0.4);
+    color: #ffc998;
+}
+
+.source-aquamanga {
+    background: rgba(0, 204, 255, 0.25);
+    border: 1px solid rgba(0, 204, 255, 0.4);
+    color: #66d9ff;
+}
+
+.updateChapter {
+    font-size: 0.85rem;
+    color: var(--text-secondary);
+    font-weight: 600;
+}
+
+.updateTime {
+    font-size: 0.8rem;
+    color: var(--text-muted);
+}
+
+.imageWrapper {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 2/3;
+    overflow: hidden;
+}

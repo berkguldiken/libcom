@@ -1,0 +1,236 @@
+.container {
+    position: relative;
+}
+
+.settingsButton {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.6rem 1.2rem;
+    background: var(--accent-gradient);
+    border: none;
+    border-radius: var(--radius-md);
+    color: white;
+    font-size: 1.2rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all var(--transition-fast);
+}
+
+.settingsButton:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(77, 168, 255, 0.4);
+}
+
+.dropdown {
+    position: absolute;
+    top: calc(100% + 0.5rem);
+    right: 0;
+    z-index: 1000;
+    animation: slideDown 0.2s ease;
+}
+
+@keyframes slideDown {
+    from {
+        opacity: 0;
+        transform: translateY(-10px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.menuPanel {
+    background: linear-gradient(135deg, rgba(20, 20, 20, 0.98), rgba(30, 30, 30, 0.98));
+    backdrop-filter: blur(16px);
+    border: 2px solid rgba(77, 168, 255, 0.3);
+    border-radius: var(--radius-lg);
+    padding: 1.5rem;
+    min-width: 320px;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+}
+
+@media (max-width: 480px) {
+    .menuPanel {
+        min-width: 280px;
+        width: 90vw;
+        position: fixed;
+        /* Fix to screen on mobile */
+        top: 80px;
+        right: 5%;
+        left: 5%;
+        max-height: 80vh;
+        overflow-y: auto;
+    }
+}
+
+.menuTitle {
+    font-size: 1.2rem;
+    font-weight: 700;
+    margin-bottom: 1.5rem;
+    color: var(--text-primary);
+}
+
+.section {
+    margin-bottom: 1rem;
+}
+
+.sectionLabel {
+    display: block;
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+    margin-bottom: 0.75rem;
+}
+
+.sizeOptions {
+    display: flex;
+    flex-direction: row;
+    gap: 0.5rem;
+}
+
+.sizeOption {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.75rem;
+    background: rgba(255, 255, 255, 0.05);
+    border: 2px solid rgba(77, 168, 255, 0.2);
+    border-radius: var(--radius-md);
+    cursor: pointer;
+    transition: all var(--transition-fast);
+    text-align: center;
+    flex: 1;
+}
+
+.sizeOption:hover {
+    background: rgba(77, 168, 255, 0.1);
+    border-color: var(--gradient-cyan);
+}
+
+.sizeOption.active {
+    background: rgba(77, 168, 255, 0.15);
+    border-color: var(--gradient-cyan);
+    box-shadow: 0 0 0 1px var(--gradient-cyan);
+}
+
+.sizePreview {
+    display: flex;
+    gap: 0.25rem;
+    align-items: flex-end;
+}
+
+.previewCard {
+    background: var(--gradient-cyan);
+    border-radius: 0.2rem;
+    opacity: 0.8;
+}
+
+.previewCard.extra-small {
+    width: 10px;
+    height: 13px;
+}
+
+.previewCard.small {
+    width: 12px;
+    height: 16px;
+}
+
+.previewCard.medium {
+    width: 16px;
+    height: 20px;
+}
+
+.previewCard.large {
+    width: 20px;
+    height: 26px;
+}
+
+.sizeInfo {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    align-items: center;
+}
+
+.sizeLabel {
+    font-weight: 600;
+    color: var(--text-primary);
+    font-size: 0.95rem;
+}
+
+.sizeDescription {
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+}
+
+.checkmark {
+    position: absolute;
+    top: 0.25rem;
+    right: 0.25rem;
+    color: var(--gradient-cyan);
+    font-size: 1rem;
+    font-weight: 700;
+}
+
+/* Toggle Button Styles */
+.toggleButton {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    padding: 0.75rem 1rem;
+    background: rgba(255, 255, 255, 0.05);
+    border: 2px solid rgba(77, 168, 255, 0.2);
+    border-radius: var(--radius-md);
+    cursor: pointer;
+    transition: all var(--transition-fast);
+}
+
+.toggleButton:hover {
+    background: rgba(77, 168, 255, 0.1);
+    border-color: var(--gradient-cyan);
+}
+
+.toggleButton.active {
+    background: rgba(77, 168, 255, 0.15);
+    border-color: var(--gradient-cyan);
+}
+
+.toggleLabel {
+    font-weight: 600;
+    color: var(--text-primary);
+    font-size: 0.95rem;
+}
+
+.toggleSwitch {
+    position: relative;
+    width: 48px;
+    height: 24px;
+    background: rgba(255, 255, 255, 0.1);
+    border-radius: 12px;
+    transition: background-color var(--transition-fast);
+}
+
+.toggleButton.active .toggleSwitch {
+    background: var(--accent-gradient);
+}
+
+.toggleThumb {
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 20px;
+    height: 20px;
+    background: white;
+    border-radius: 50%;
+    transition: transform var(--transition-fast);
+}
+
+.toggleButton.active .toggleThumb {
+    transform: translateX(24px);
+}
