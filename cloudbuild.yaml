@@ -28,7 +28,7 @@ steps:
       - 'europe-west3'
       - '--platform'
       - 'managed'
-      - '--allow-unauthenticated'
+      # - '--allow-unauthenticated' # Removed to prevent IAM errors (set in Console instead)
       # Set default env vars here or in Console for secrets
       - '--set-env-vars'
       - 'DEBUG=False'
@@ -46,7 +46,7 @@ steps:
       - 'europe-west3'
       - '--platform'
       - 'managed'
-      - '--allow-unauthenticated'
+      # - '--allow-unauthenticated' # Removed to prevent IAM errors (set in Console instead)
 
 images:
   - 'gcr.io/$PROJECT_ID/libcom-frontend'
