@@ -30,7 +30,10 @@ steps:
       - 'managed'
       # - '--allow-unauthenticated' # Removed to prevent IAM errors (set in Console instead)
       # Set default env vars here or in Console for secrets
-      - '--set-env-vars'
+      # Secrets from Secret Manager
+      - '--set-secrets'
+      - 'DATABASE_URL=LIBCOM_DATABASE_URL:latest,SECRET_KEY=LIBCOM_SECRET_KEY:latest,GOOGLE_CLIENT_ID=LIBCOM_GOOGLE_ID:latest,GOOGLE_CLIENT_SECRET=LIBCOM_GOOGLE_SECRET:latest,CORS_ALLOWED_ORIGINS=LIBCOM_CORS_ALLOWED_ORIGINS:latest'
+      - '--update-env-vars' # Use update to preserve other non-secret vars if any
       - 'DEBUG=False'
 
   # 6. Deploy Frontend to Cloud Run
@@ -46,7 +49,9 @@ steps:
       - 'europe-west3'
       - '--platform'
       - 'managed'
-      # - '--allow-unauthenticated' # Removed to prevent IAM errors (set in Console instead)
+      # - '--allow-unauthenticated' # Removed to prevent IAM errors
+      - '--set-secrets'
+      - 'NEXT_PUBLIC_API_URL=LIBCOM_NEXT_PUBLIC_API_URL:latest,NEXTAUTH_Secret=LIBCOM_NEXTAUTH_SECRET:latest,GOOGLE_CLIENT_ID=LIBCOM_GOOGLE_ID:latest,GOOGLE_CLIENT_SECRET=LIBCOM_GOOGLE_SECRET:latest'
 
 images:
   - 'gcr.io/$PROJECT_ID/libcom-frontend'
