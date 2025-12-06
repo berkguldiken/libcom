@@ -27,14 +27,12 @@ export default function SessionManager() {
         window.addEventListener("auth:error", handleAuthError);
 
         // 3. Active Validtion: Check if backend recognizes us as authenticated
-        // If frontend says "authenticated" but backend returns "anonymous" (id=0), session is broken.
         const validateSession = async () => {
             if (status !== "authenticated") return;
 
             try {
                 console.log('SessionManager: Validating session with backend...');
                 const settings = await fetchSettings();
-                // ID 0 means anonymous/default settings
                 if (settings.id === 0) {
                     console.warn('SessionManager: Backend returned anonymous settings (id=0). Session invalid.');
                     setShowWarning(true);
@@ -67,20 +65,21 @@ export default function SessionManager() {
     if (typeof document === "undefined") return null;
 
     return createPortal(
-        <div className="fixed top-0 left-0 right-0 z-[9999] bg-red-600 text-white p-4 shadow-lg animate-in slide-in-from-top-2">
-            <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
-                <div className="flex items-center gap-3">
-                    <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
+        <div className="fixed inset-0 z-[99999] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+            <div className="w-full max-w-md bg-white rounded-xl shadow-2xl p-8 flex flex-col items-center text-center gap-6 animate-in fade-in zoom-in duration-300">
+                <div className="w-20 h-20 bg-red-100 rounded-full flex items-center justify-center">
+                    <svg className="w-10 h-10 text-red-600" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
                         <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m9-.75a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9 3.75h.008v.008H12v-.008Z" />
                     </svg>
-                    <div className="flex flex-col">
-                        <p className="font-medium">Session Expired</p>
-                        <p className="text-sm text-red-100">Please sign in again to continue.</p>
-                    </div>
                 </div>
+                <div>
+                    <h2 className="text-2xl font-bold text-gray-900 mb-2">Session Expired</h2>
+                    <p className="text-gray-600">Your session has timed out. Please sign in again to continue.</p>
+                </div>
+
                 <button
                     onClick={() => signIn()}
-                    className="whitespace-nowrap rounded-md bg-white px-4 py-2 text-sm font-semibold text-red-600 shadow-sm hover:bg-red-50 text-red-600"
+                    className="w-full bg-red-600 hover:bg-red-700 text-white font-bold py-3 px-6 rounded-lg transition-all transform hover:scale-[1.02] active:scale-[0.98] shadow-md"
                 >
                     Sign In Again
                 </button>
