@@ -1,31 +1,61 @@
-import { getSession } from "next-auth/react";
+import { getSession, signOut } from "next-auth/react";
 import { getLockdownToken } from "@/contexts/LockdownContext";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api';
 
+// Session caching to reduce redundant fetches
+let cachedSession: any = null;
+let sessionFetchPromise: Promise<any> | null = null;
+
 async function getFreshSession() {
-    try {
-        // Force a refetch so NextAuth can refresh tokens via the JWT callback
-        const session = await getSession({ broadcast: true });
-        const exp = (session as any)?.accessTokenExpires as number | undefined;
-        const needsRefresh = exp && Date.now() > exp - 5 * 60 * 1000;
-
-        if (needsRefresh) {
-            // Trigger one more revalidation to pick up a freshly rotated token
-            return await getSession({ broadcast: true });
+    // Return cached if still valid (more than 5 min until expiry)
+    if (cachedSession) {
+        const exp = cachedSession.accessTokenExpires as number | undefined;
+        if (exp && Date.now() < exp - 5 * 60 * 1000) {
+            return cachedSession;
         }
-
-        return session;
-    } catch (err) {
-        console.warn('getFreshSession: fallback to cached session', err);
-        return await getSession();
     }
+
+    // Dedupe concurrent fetches - return existing promise if one is in flight
+    if (sessionFetchPromise) {
+        return sessionFetchPromise;
+    }
+
+    sessionFetchPromise = getSession({ broadcast: true })
+        .then(session => {
+            cachedSession = session;
+            sessionFetchPromise = null;
+
+            // If session needs refresh, trigger one more fetch
+            const exp = (session as any)?.accessTokenExpires as number | undefined;
+            const needsRefresh = exp && Date.now() > exp - 5 * 60 * 1000;
+            if (needsRefresh) {
+                return getSession({ broadcast: true }).then(refreshed => {
+                    cachedSession = refreshed;
+                    return refreshed;
+                });
+            }
+
+            return session;
+        })
+        .catch(err => {
+            console.warn('getFreshSession: fallback to cached session', err);
+            sessionFetchPromise = null;
+            return getSession();
+        });
+
+    return sessionFetchPromise;
+}
+
+// Clear cached session (called after sign out or auth errors)
+export function clearSessionCache() {
+    cachedSession = null;
+    sessionFetchPromise = null;
 }
 
 async function getAuthHeaders() {
     const session = await getFreshSession();
-    console.log('🔍 SESSION in getAuthHeaders:', session);
-    console.log('🔍 accessToken:', (session as any)?.accessToken);
+    console.log('🔍 SESSION in getAuthHeaders:', session ? 'exists' : 'null');
     const headers: Record<string, string> = {
         'Content-Type': 'application/json',
     };
@@ -57,9 +87,14 @@ async function apiFetch(url: string, options: RequestInit = {}) {
     });
 
     if (res.status === 401) {
-        console.warn('⚠️ API returned 401 - Dispatching auth:error');
+        console.warn('⚠️ API returned 401 - Session expired, signing out');
         if (typeof window !== 'undefined') {
+            // Clear cached session
+            clearSessionCache();
+            // Dispatch event for any listeners
             window.dispatchEvent(new Event('auth:error'));
+            // Force NextAuth to clear the stale session
+            await signOut({ redirect: false });
         }
     }
 
@@ -70,9 +105,6 @@ async function apiFetch(url: string, options: RequestInit = {}) {
 export async function fetchMangas(search?: string) {
     const params = new URLSearchParams();
     if (search) params.append('search', search);
-
-    // Remove Content-Type for GET requests if not needed, but it doesn't hurt usually.
-    // Actually fetch doesn't send Content-Type for GET unless body is present? No.
 
     const res = await apiFetch(`${API_BASE}/manga?${params.toString()}`);
     if (!res.ok) throw new Error('Failed to fetch mangas');
@@ -291,7 +323,3 @@ export async function fetchCanonicalManga(limit: number = 50): Promise<Canonical
     if (!res.ok) throw new Error('Failed to fetch canonical manga');
     return res.json();
 }
-
-
-
-

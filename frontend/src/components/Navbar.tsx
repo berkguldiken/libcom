@@ -28,6 +28,16 @@ export default function Navbar({ showLogo = true }: NavbarProps) {
         return () => window.removeEventListener('scroll', handleScroll);
     }, []);
 
+    // Listen for auth errors and reload to update UI
+    useEffect(() => {
+        const handleAuthError = () => {
+            console.log('Navbar: Auth error detected, reloading page');
+            window.location.reload();
+        };
+        window.addEventListener('auth:error', handleAuthError);
+        return () => window.removeEventListener('auth:error', handleAuthError);
+    }, []);
+
     // Close mobile menu when route changes
     useEffect(() => {
         setMobileMenuOpen(false);
