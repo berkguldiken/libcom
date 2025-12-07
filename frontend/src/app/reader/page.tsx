@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useMemo } from 'react';
+import { useEffect, useState, useMemo, useRef } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import styles from './page.module.css';
@@ -32,6 +32,31 @@ export default function Reader() {
     const [settingsOpen, setSettingsOpen] = useState(false);
     const [currentImageIndex, setCurrentImageIndex] = useState(0);
     const [readingProgress, setReadingProgress] = useState(0);
+
+    // Navbar Visibility State
+    const [showNavbar, setShowNavbar] = useState(true);
+    const lastScrollY = useRef(0);
+
+    // Handle Navbar Visibility on Scroll
+    useEffect(() => {
+        const handleScroll = () => {
+            const currentScrollY = window.scrollY;
+
+            // Show navbar if scrolling up or at the very top
+            if (currentScrollY < lastScrollY.current || currentScrollY < 50) {
+                setShowNavbar(true);
+            }
+            // Hide navbar if scrolling down and not at top
+            else if (currentScrollY > lastScrollY.current && currentScrollY > 50) {
+                setShowNavbar(false);
+            }
+
+            lastScrollY.current = currentScrollY;
+        };
+
+        window.addEventListener('scroll', handleScroll, { passive: true });
+        return () => window.removeEventListener('scroll', handleScroll);
+    }, []);
 
     // Fetch manga data for chapter navigation
     useEffect(() => {
@@ -215,8 +240,17 @@ export default function Reader() {
 
     return (
         <div className={styles.reader}>
+            {/* Top Hover Zone to Show Navbar */}
+            <div
+                className={styles.topTrigger}
+                onMouseEnter={() => setShowNavbar(true)}
+            />
+
             {/* Enhanced Persistent Navbar */}
-            <nav className={styles.navbar}>
+            <nav
+                className={`${styles.navbar} ${!showNavbar ? styles.navbarHidden : ''}`}
+                onMouseEnter={() => setShowNavbar(true)}
+            >
                 {/* Left: Home & Back to Details */}
                 <div className={styles.navLeft}>
                     <Link href="/" className={styles.homeBtn}>

@@ -26,6 +26,20 @@
     backdrop-filter: blur(20px);
     border-bottom: 2px solid rgba(77, 168, 255, 0.3);
     box-shadow: 0 4px 24px rgba(0, 0, 0, 0.5);
+    transition: transform 0.3s ease;
+}
+
+.navbarHidden {
+    transform: translateY(-100%);
+}
+
+.topTrigger {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 20px;
+    z-index: 999;
 }
 
 /* Navbar Sections */
