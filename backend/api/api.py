@@ -618,9 +618,14 @@ def get_settings(request):
         # Return default settings for anonymous users
         return {
             "id": 0,
+            # Desktop settings
             "ui_size": "medium",
             "show_background_effects": True,
             "reader_image_size": 100,
+            # Mobile settings
+            "mobile_ui_size": "small",
+            "mobile_show_background_effects": False,
+            "mobile_reader_image_size": 100,
             "updated_at": timezone.now()
         }
 
