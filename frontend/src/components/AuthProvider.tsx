@@ -8,7 +8,6 @@ const sessionOptions = {
     refetchInterval: 10 * 60, // seconds
     refetchOnWindowFocus: true,
     refetchOnReconnect: true,
-    refetchWhenOffline: false,
 };
 
 export default function AuthProvider({ children }: { children: ReactNode }) {
