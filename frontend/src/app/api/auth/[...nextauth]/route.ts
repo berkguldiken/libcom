@@ -96,8 +96,20 @@ const handler = NextAuth({
                     if (response.ok) {
                         const data = await response.json();
                         console.log("✅ Token refreshed successfully");
-                        token.accessToken = data.access;
+                        // Some backends return `access` while others return `access_token`.
+                        // Support both to avoid dropping the refreshed access token and
+                        // forcing the user to reauthenticate after expiration.
+                        token.accessToken = data.access || data.access_token;
                         token.accessTokenExpires = Date.now() + 60 * 60 * 1000;
+
+                        // Some backends rotate refresh tokens on every refresh.
+                        // If a new refresh token is returned, persist it so the next
+                        // refresh does not fail and unexpectedly sign the user out.
+                        const rotatedRefresh = data.refresh_token || data.refresh;
+                        if (rotatedRefresh) {
+                            token.refreshToken = rotatedRefresh;
+                            console.log("🔁 Stored rotated refresh token");
+                        }
                     } else {
                         console.error("❌ Token refresh failed:", response.status);
                         // Token refresh failed, user needs to re-login
