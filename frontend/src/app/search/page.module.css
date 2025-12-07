@@ -50,12 +50,20 @@
     text-decoration: none;
     background: rgba(255, 255, 255, 0.05);
     border: 1px solid rgba(255, 255, 255, 0.1);
+    cursor: pointer;
 }
 
 .updateCard:hover {
     transform: translateY(-4px);
     box-shadow: 0 8px 24px rgba(77, 168, 255, 0.3);
     border-color: var(--gradient-cyan);
+}
+
+.imageWrapper {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 2/3;
+    overflow: hidden;
 }
 
 .updateImage {
@@ -85,7 +93,6 @@
     display: flex;
     gap: 0.5rem;
     align-items: center;
-    margin-bottom: 0.5rem;
     flex-wrap: wrap;
 }
 
@@ -99,7 +106,7 @@
     opacity: 0.75;
 }
 
-/* Source badge colors - match homepage */
+/* Source badge colors - match homepage exactly */
 .source-asura {
     background: rgba(147, 120, 255, 0.25);
     border: 1px solid rgba(147, 120, 255, 0.4);
@@ -124,6 +131,24 @@
     color: #66d9ff;
 }
 
+.source-manhuaus {
+    background: rgba(255, 99, 132, 0.25);
+    border: 1px solid rgba(255, 99, 132, 0.4);
+    color: #ff8fa3;
+}
+
+.source-thunderscans {
+    background: rgba(255, 206, 86, 0.25);
+    border: 1px solid rgba(255, 206, 86, 0.4);
+    color: #ffdf75;
+}
+
+.source-vortexscans {
+    background: rgba(54, 162, 235, 0.25);
+    border: 1px solid rgba(54, 162, 235, 0.4);
+    color: #7dc2ff;
+}
+
 .updateChapter {
     font-size: 0.85rem;
     color: var(--text-secondary);
@@ -133,11 +158,4 @@
 .updateTime {
     font-size: 0.8rem;
     color: var(--text-muted);
-}
-
-.imageWrapper {
-    position: relative;
-    width: 100%;
-    aspect-ratio: 2/3;
-    overflow: hidden;
 }
