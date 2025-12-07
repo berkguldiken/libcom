@@ -268,11 +268,22 @@ class ManhuaUSScraper(BaseScraper):
                     if img:
                         cover_image = img.get('data-src') or img.get('src')
                     
+                    # Extract latest chapter number from Madara chapter list
+                    latest_chapter = "Latest"
+                    chapter_link = item.select_one(".list-chapter .chapter a, .chapter-item a, .btn-link")
+                    if chapter_link:
+                        ch_text = chapter_link.get_text(strip=True)
+                        match = re.search(r'(?:chapter|ch\.?)\s*(\d+(?:\.\d+)?)', ch_text, re.IGNORECASE)
+                        if match:
+                            latest_chapter = f"Ch. {match.group(1)}"
+                        else:
+                            latest_chapter = ch_text
+                    
                     results.append({
                         'title': title,
                         'url': manga_url,
                         'cover_image': cover_image,
-                        'latest_chapter': "Latest",
+                        'latest_chapter': latest_chapter,
                         'published_at': "Recently",
                         'source': 'manhuaus'
                     })

@@ -196,11 +196,26 @@ class VortexScansScraper(BaseScraper):
                 if post.get('isNovel', False):
                     continue
                 
+                # Try to extract latest chapter number from API response
+                latest_chapter = "Latest"
+                # Try various field names the API might use
+                ch_num = post.get('latestChapter') or post.get('lastChapterNumber') or post.get('lastChapter')
+                if ch_num:
+                    latest_chapter = f"Ch. {ch_num}"
+                else:
+                    # Check if there's a chapters array with at least one chapter
+                    chapters = post.get('chapters', [])
+                    if chapters and len(chapters) > 0:
+                        first_ch = chapters[0]
+                        ch_num = first_ch.get('number') or first_ch.get('chapterNumber')
+                        if ch_num:
+                            latest_chapter = f"Ch. {ch_num}"
+                
                 results.append({
                     'title': post.get('postTitle', 'Unknown'),
                     'url': f"{self.base_url}/series/{post.get('slug', '')}#{post.get('id', '')}",
                     'cover_image': post.get('featuredImage'),
-                    'latest_chapter': "Latest",
+                    'latest_chapter': latest_chapter,
                     'published_at': "Recently",
                     'source': 'vortexscans'
                 })

@@ -236,11 +236,23 @@ class ThunderScansScraper(BaseScraper):
                     if img:
                         cover_image = img.get('data-src') or img.get('src')
                     
+                    # Extract latest chapter number
+                    latest_chapter = "Latest"
+                    chapter_el = item.select_one(".epxs, .adds, .chap, span.chapter")
+                    if chapter_el:
+                        ch_text = chapter_el.get_text(strip=True)
+                        # Try to extract chapter number
+                        match = re.search(r'(?:chapter|ch\.?|ep\.?)\s*(\d+(?:\.\d+)?)', ch_text, re.IGNORECASE)
+                        if match:
+                            latest_chapter = f"Ch. {match.group(1)}"
+                        else:
+                            latest_chapter = ch_text
+                    
                     results.append({
                         'title': title,
                         'url': manga_url,
                         'cover_image': cover_image,
-                        'latest_chapter': "Latest",
+                        'latest_chapter': latest_chapter,
                         'published_at': "Recently",
                         'source': 'thunderscans'
                     })
