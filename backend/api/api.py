@@ -455,7 +455,18 @@ def get_history(request, limit: int = 10, offset: int = 0):
         return []
 
     from .models import History
-    qs = History.objects.filter(user=request.user).select_related('manga', 'manga__source', 'chapter').order_by('-last_read_at')[offset:offset+limit]
+    
+    # 1. Get the latest history entry ID for each manga
+    # Postgres distinct() requires the field to be the first in order_by
+    latest_ids = History.objects.filter(user=request.user)\
+        .order_by('manga', '-last_read_at')\
+        .distinct('manga')\
+        .values_list('id', flat=True)
+
+    # 2. Fetch those specific entries, ordered by when they were last read
+    qs = History.objects.filter(id__in=latest_ids)\
+        .select_related('manga', 'manga__source', 'chapter')\
+        .order_by('-last_read_at')[offset:offset+limit]
     return qs
 
 @api.post("/library", auth=jwt_auth, response={200: Schema, 401: Schema, 404: Schema})
