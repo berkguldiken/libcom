@@ -3,6 +3,14 @@
 import { SessionProvider } from 'next-auth/react';
 import { ReactNode } from 'react';
 
+// Proactively refetch the session so NextAuth runs the JWT refresh callback even when the user is idle.
+const sessionOptions = {
+    refetchInterval: 10 * 60, // seconds
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
+    refetchWhenOffline: false,
+};
+
 export default function AuthProvider({ children }: { children: ReactNode }) {
-    return <SessionProvider>{children}</SessionProvider>;
+    return <SessionProvider {...sessionOptions}>{children}</SessionProvider>;
 }

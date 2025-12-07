@@ -1,6 +1,20 @@
 import NextAuth from "next-auth";
 import GoogleProvider from "next-auth/providers/google";
 
+function getAccessExpiryMillis(accessToken?: string) {
+    if (!accessToken) return undefined;
+    try {
+        const [, payload] = accessToken.split('.');
+        const decoded = JSON.parse(Buffer.from(payload, 'base64').toString('utf-8'));
+        if (decoded?.exp) {
+            return decoded.exp * 1000;
+        }
+    } catch (err) {
+        console.warn("getAccessExpiryMillis: failed to decode access token exp", err);
+    }
+    return undefined;
+}
+
 const handler = NextAuth({
     providers: [
         GoogleProvider({
@@ -64,7 +78,7 @@ const handler = NextAuth({
                         console.log("💾 Stored refreshToken:", token.refreshToken ? "YES" : "NO");
 
                         // Token expires in 60 minutes (3600 seconds)
-                        token.accessTokenExpires = Date.now() + 60 * 60 * 1000;
+                        token.accessTokenExpires = getAccessExpiryMillis(token.accessToken) || (Date.now() + 60 * 60 * 1000);
                         console.log("✅ Token stored, expires at:", new Date(token.accessTokenExpires as number).toISOString());
                     } else {
                         const errorText = await response.text();
@@ -100,7 +114,7 @@ const handler = NextAuth({
                         // Support both to avoid dropping the refreshed access token and
                         // forcing the user to reauthenticate after expiration.
                         token.accessToken = data.access || data.access_token;
-                        token.accessTokenExpires = Date.now() + 60 * 60 * 1000;
+                        token.accessTokenExpires = getAccessExpiryMillis(token.accessToken) || (Date.now() + 60 * 60 * 1000);
 
                         // Some backends rotate refresh tokens on every refresh.
                         // If a new refresh token is returned, persist it so the next
@@ -127,6 +141,7 @@ const handler = NextAuth({
         async session({ session, token }) {
             console.log("📦 Building session - token has accessToken?", !!token.accessToken);
             (session as any).accessToken = token.accessToken;
+            (session as any).accessTokenExpires = token.accessTokenExpires;
             (session as any).error = token.error;
             return session;
         },

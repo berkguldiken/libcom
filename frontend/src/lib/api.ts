@@ -3,8 +3,27 @@ import { getLockdownToken } from "@/contexts/LockdownContext";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api';
 
+async function getFreshSession() {
+    try {
+        // Force a refetch so NextAuth can refresh tokens via the JWT callback
+        const session = await getSession({ broadcast: true });
+        const exp = (session as any)?.accessTokenExpires as number | undefined;
+        const needsRefresh = exp && Date.now() > exp - 5 * 60 * 1000;
+
+        if (needsRefresh) {
+            // Trigger one more revalidation to pick up a freshly rotated token
+            return await getSession({ broadcast: true });
+        }
+
+        return session;
+    } catch (err) {
+        console.warn('getFreshSession: fallback to cached session', err);
+        return await getSession();
+    }
+}
+
 async function getAuthHeaders() {
-    const session = await getSession();
+    const session = await getFreshSession();
     console.log('🔍 SESSION in getAuthHeaders:', session);
     console.log('🔍 accessToken:', (session as any)?.accessToken);
     const headers: Record<string, string> = {
