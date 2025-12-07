@@ -21,6 +21,52 @@ function isTokenNearExpiry(session: any): boolean {
     // Token is near expiry if less than 5 minutes left
     return Date.now() > exp - 5 * 60 * 1000;
 }
+// Directly refresh the token by calling the backend's refresh endpoint
+// This bypasses NextAuth's JWT callback which doesn't run on GET /api/auth/session
+async function refreshTokenDirectly(refreshToken: string): Promise<{ accessToken: string, accessTokenExpires: number, refreshToken?: string } | null> {
+    try {
+        console.log('🔄 Directly refreshing token via backend...');
+        const response = await fetch(`${API_BASE}/dj-rest-auth/token/refresh/`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            credentials: 'include',
+            body: JSON.stringify({ refresh: refreshToken }),
+        });
+
+        if (response.ok) {
+            const data = await response.json();
+            console.log('✅ Token refreshed successfully via backend');
+
+            // Parse the new access token to get expiry
+            const newAccessToken = (data.access || data.access_token) as string;
+            let accessTokenExpires = Date.now() + 60 * 60 * 1000; // Default 1 hour
+
+            try {
+                const [, payload] = newAccessToken.split('.');
+                const decoded = JSON.parse(atob(payload));
+                if (decoded?.exp) {
+                    accessTokenExpires = decoded.exp * 1000;
+                }
+            } catch (e) {
+                console.warn('Could not decode token expiry, using default');
+            }
+
+            return {
+                accessToken: newAccessToken,
+                accessTokenExpires,
+                refreshToken: data.refresh_token || data.refresh,
+            };
+        } else {
+            console.error('❌ Token refresh failed:', response.status);
+            return null;
+        }
+    } catch (err) {
+        console.error('❌ Token refresh error:', err);
+        return null;
+    }
+}
 
 // Force NextAuth to update the session by hitting the session endpoint
 // This triggers the JWT callback server-side which can refresh the token
@@ -74,21 +120,38 @@ async function getFreshSession() {
 
             // Check if the session we got has a valid token
             if (session && isTokenExpired(session)) {
-                console.log('⚠️ Session returned with expired token, forcing session update...');
-                // Force NextAuth to run JWT callback by hitting /api/auth/session
-                const refreshedSession = await forceSessionUpdate();
+                console.log('⚠️ Session returned with expired token, attempting direct refresh...');
 
-                if (!refreshedSession || isTokenExpired(refreshedSession)) {
-                    console.log('❌ Token still expired after force update - user needs to re-login');
-                    // Token refresh failed - clear session and trigger sign out
+                // Get the refresh token from the session
+                const refreshToken = (session as any).refreshToken;
+
+                if (!refreshToken) {
+                    console.log('❌ No refresh token available - user needs to re-login');
                     cachedSession = null;
-                    return refreshedSession || session;
+                    return session;
                 }
 
-                cachedSession = refreshedSession;
+                // Directly call the backend to refresh the token
+                const refreshResult = await refreshTokenDirectly(refreshToken);
+
+                if (!refreshResult) {
+                    console.log('❌ Token refresh failed - user needs to re-login');
+                    cachedSession = null;
+                    return session;
+                }
+
+                // Create an updated session with the new tokens
+                const updatedSession = {
+                    ...session,
+                    accessToken: refreshResult.accessToken,
+                    accessTokenExpires: refreshResult.accessTokenExpires,
+                    refreshToken: refreshResult.refreshToken || refreshToken,
+                };
+
+                cachedSession = updatedSession;
                 lastFetchTime = Date.now();
-                console.log('✅ Got refreshed session with new token');
-                return refreshedSession;
+                console.log('✅ Got refreshed token, expires at:', new Date(refreshResult.accessTokenExpires).toISOString());
+                return updatedSession;
             }
 
             // If session needs refresh soon but isn't expired, trigger a background refresh

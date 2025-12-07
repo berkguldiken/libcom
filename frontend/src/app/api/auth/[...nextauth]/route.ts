@@ -146,6 +146,7 @@ const handler = NextAuth({
             console.log("📦 Building session - token has accessToken?", !!token.accessToken);
             (session as any).accessToken = token.accessToken;
             (session as any).accessTokenExpires = token.accessTokenExpires;
+            (session as any).refreshToken = token.refreshToken; // Expose for frontend token refresh
             (session as any).error = token.error;
             return session;
         },
