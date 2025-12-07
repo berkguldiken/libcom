@@ -1,8 +1,6 @@
 import requests
-from bs4 import BeautifulSoup
 from .base import BaseScraper
 import logging
-import json
 
 logger = logging.getLogger(__name__)
 
@@ -43,9 +41,9 @@ class VortexScansScraper(BaseScraper):
                     continue
                 
                 results.append({
-                    'title': post.get('title', 'Unknown'),
+                    'title': post.get('postTitle', 'Unknown'),
                     'url': f"{self.base_url}/series/{post.get('slug', '')}#{post.get('id', '')}",
-                    'cover_image': post.get('coverUrl'),
+                    'cover_image': post.get('featuredImage'),
                     'external_id': str(post.get('id', ''))
                 })
             
@@ -68,6 +66,27 @@ class VortexScansScraper(BaseScraper):
                     return None
                 post_id = search_results[0]['external_id']
             
+            # First, get manga info from search to get title, description, etc.
+            search_url = f"{self.api_url}/api/query"
+            search_params = {
+                'searchTerm': slug.replace('-', ' '),
+                'page': 1,
+                'perPage': 5
+            }
+            search_response = self.session.get(search_url, params=search_params, timeout=15)
+            search_response.raise_for_status()
+            search_data = search_response.json()
+            
+            # Find the matching post
+            manga_info = None
+            for post in search_data.get('posts', []):
+                if str(post.get('id')) == str(post_id) or post.get('slug') == slug:
+                    manga_info = post
+                    break
+            
+            if not manga_info:
+                manga_info = search_data.get('posts', [{}])[0] if search_data.get('posts') else {}
+            
             # Get chapters from API
             chapters_url = f"{self.api_url}/api/chapters"
             params = {
@@ -87,26 +106,30 @@ class VortexScansScraper(BaseScraper):
             chapters = []
             for ch in post_data.get('chapters', []):
                 # Skip locked/inaccessible chapters
-                if not ch.get('isPublic', True):
-                    continue
                 if ch.get('isLocked', False):
+                    continue
+                if not ch.get('isAccessible', True):
                     continue
                 
                 chapter_num = ch.get('number', 0)
+                chapter_title = ch.get('title', '')
+                if not chapter_title:
+                    chapter_title = f"Chapter {chapter_num}"
+                
                 chapters.append({
                     'number': str(chapter_num),
-                    'title': ch.get('title', f"Chapter {chapter_num}"),
+                    'title': chapter_title,
                     'url': f"{self.base_url}/series/{slug}/{ch.get('id', '')}",
                     'external_id': str(ch.get('id', '')),
-                    'published_at': ch.get('publishedAt')
+                    'published_at': ch.get('createdAt')
                 })
             
             return {
-                'title': post_data.get('title', 'Unknown'),
-                'description': post_data.get('description', ''),
-                'cover_image': post_data.get('coverUrl'),
-                'author': post_data.get('author', {}).get('name', 'Unknown') if isinstance(post_data.get('author'), dict) else 'Unknown',
-                'status': self._map_status(post_data.get('status', '')),
+                'title': manga_info.get('postTitle', 'Unknown'),
+                'description': manga_info.get('postContent', ''),
+                'cover_image': manga_info.get('featuredImage'),
+                'author': manga_info.get('author', 'Unknown'),
+                'status': self._map_status(manga_info.get('seriesStatus', '')),
                 'chapters': chapters
             }
         except Exception as e:
@@ -115,7 +138,7 @@ class VortexScansScraper(BaseScraper):
             logger.error(traceback.format_exc())
             return None
     
-    def _map_status(self,status):
+    def _map_status(self, status):
         """Map API status to standard status"""
         status_map = {
             'ongoing': 'Ongoing',
@@ -126,56 +149,29 @@ class VortexScansScraper(BaseScraper):
         return status_map.get(status.lower(), 'Unknown') if status else 'Unknown'
     
     def get_chapter_images(self, chapter_url):
-        """Get chapter images by parsing HTML"""
+        """Get chapter images from API"""
         try:
-            # Vortex Scans renders images client-side from JSON
-            # We need to fetch the page and extract the images array from the NEXT_DATA script
-            response = self.session.get(chapter_url, timeout=15)
+            # Extract chapter ID from URL (last path segment)
+            chapter_id = chapter_url.rstrip('/').split('/')[-1]
+            
+            # Use the chapter API endpoint
+            api_url = f"{self.api_url}/api/chapter"
+            params = {'chapterId': chapter_id}
+            
+            response = self.session.get(api_url, params=params, timeout=15)
             response.raise_for_status()
-            soup = BeautifulSoup(response.text, "html.parser")
+            data = response.json()
             
-            # Find the script tag containing images data
-            script_tag = soup.find("script", string=lambda t: t and "images" in t)
-            if not script_tag:
-                logger.warning("No images script found")
-                return []
+            chapter_data = data.get('chapter', {})
+            images_data = chapter_data.get('images', [])
             
-            script_content = script_tag.string
-            
-            # Extract the images array
-            start_idx = script_content.find('"images"')
-            if start_idx == -1:
-                return []
-            
-            # Find the array start
-            array_start = script_content.find('[', start_idx)
-            if array_start == -1:
-                return []
-            
-            # Find matching closing bracket
-            depth = 1
-            i = array_start + 1
-            while i < len(script_content) and depth > 0:
-                if script_content[i] == '[':
-                    depth += 1
-                elif script_content[i] == ']':
-                    depth -= 1
-                i += 1
-            
-            if depth != 0:
-                return []
-            
-            array_str = script_content[array_start:i]
-            
-            # Parse the JSON array
-            images_data = json.loads(array_str)
-            
-            # Extract URLs
-            images = [img.get('url', '') for img in images_data if isinstance(img, dict) and img.get('url')]
+            # Sort by order and extract URLs
+            images_data.sort(key=lambda x: x.get('order', 0))
+            images = [img.get('url', '') for img in images_data if img.get('url')]
             
             return images
         except Exception as e:
-            logger.error(f"Error parsing Vortex Scans chapter images: {e}")
+            logger.error(f"Error getting Vortex Scans chapter images: {e}")
             import traceback
             logger.error(traceback.format_exc())
             return []
@@ -201,9 +197,9 @@ class VortexScansScraper(BaseScraper):
                     continue
                 
                 results.append({
-                    'title': post.get('title', 'Unknown'),
+                    'title': post.get('postTitle', 'Unknown'),
                     'url': f"{self.base_url}/series/{post.get('slug', '')}#{post.get('id', '')}",
-                    'cover_image': post.get('coverUrl'),
+                    'cover_image': post.get('featuredImage'),
                     'latest_chapter': "Latest",
                     'published_at': "Recently",
                     'source': 'vortexscans'
