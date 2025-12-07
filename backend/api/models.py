@@ -141,12 +141,19 @@ class UserProfile(models.Model):
     # Settings
     selected_sources = models.JSONField(default=list) # List of source IDs or names
     
-    # UI Settings
+    # Desktop UI Settings
     ui_size = models.CharField(max_length=15, default='medium')  # extra-small, small, medium, large
     show_background_effects = models.BooleanField(default=True)
     
-    # Reader Settings
+    # Desktop Reader Settings
     reader_image_size = models.IntegerField(default=100) # 20-100% scale
+    
+    # Mobile UI Settings
+    mobile_ui_size = models.CharField(max_length=15, default='small')
+    mobile_show_background_effects = models.BooleanField(default=False)  # Off by default for performance
+    
+    # Mobile Reader Settings
+    mobile_reader_image_size = models.IntegerField(default=100)
     
     # Metadata
     created_at = models.DateTimeField(auto_now_add=True)

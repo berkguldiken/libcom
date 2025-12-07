@@ -66,11 +66,37 @@
     }
 }
 
+.menuHeader {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 1.5rem;
+}
+
 .menuTitle {
     font-size: 1.2rem;
     font-weight: 700;
-    margin-bottom: 1.5rem;
     color: var(--text-primary);
+    margin: 0;
+}
+
+.deviceBadge {
+    padding: 0.3rem 0.6rem;
+    border-radius: var(--radius-full);
+    font-size: 0.75rem;
+    font-weight: 700;
+}
+
+.deviceBadge.mobile {
+    background: rgba(255, 99, 132, 0.2);
+    border: 1px solid rgba(255, 99, 132, 0.4);
+    color: #ff8fa3;
+}
+
+.deviceBadge.desktop {
+    background: rgba(77, 168, 255, 0.2);
+    border: 1px solid rgba(77, 168, 255, 0.4);
+    color: #8fc9ff;
 }
 
 .section {

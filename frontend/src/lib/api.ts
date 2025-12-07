@@ -359,9 +359,14 @@ export function getProxyImageUrl(url: string, source: string) {
 // Settings API
 export interface UserSettings {
     id: number;
+    // Desktop settings
     ui_size: string;
     show_background_effects: boolean;
     reader_image_size: number;
+    // Mobile settings
+    mobile_ui_size: string;
+    mobile_show_background_effects: boolean;
+    mobile_reader_image_size: number;
     updated_at: string;
 }
 

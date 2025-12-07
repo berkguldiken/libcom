@@ -6,7 +6,7 @@ import styles from './SettingsMenu.module.css';
 
 export default function SettingsMenu() {
     const [isOpen, setIsOpen] = useState(false);
-    const { uiSize, setUISize, showBackgroundEffects, setShowBackgroundEffects } = useSettings();
+    const { uiSize, setUISize, showBackgroundEffects, setShowBackgroundEffects, isMobile } = useSettings();
     const menuRef = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
@@ -45,7 +45,12 @@ export default function SettingsMenu() {
             {isOpen && (
                 <div className={styles.dropdown}>
                     <div className={styles.menuPanel}>
-                        <h3 className={styles.menuTitle}>Settings</h3>
+                        <div className={styles.menuHeader}>
+                            <h3 className={styles.menuTitle}>Settings</h3>
+                            <span className={`${styles.deviceBadge} ${isMobile ? styles.mobile : styles.desktop}`}>
+                                {isMobile ? '📱 Mobile' : '🖥️ Desktop'}
+                            </span>
+                        </div>
 
                         <div className={styles.section}>
                             <label className={styles.sectionLabel}>UI Size</label>

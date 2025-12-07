@@ -66,15 +66,25 @@ class LibraryMangaSchema(Schema):
 
 class UserSettingsSchema(Schema):
     id: int
+    # Desktop settings
     ui_size: str
     show_background_effects: bool
     reader_image_size: int
+    # Mobile settings
+    mobile_ui_size: str
+    mobile_show_background_effects: bool
+    mobile_reader_image_size: int
     updated_at: datetime
 
 class UserSettingsUpdateSchema(Schema):
+    # Desktop settings
     ui_size: Optional[str] = None
     show_background_effects: Optional[bool] = None
     reader_image_size: Optional[int] = None
+    # Mobile settings
+    mobile_ui_size: Optional[str] = None
+    mobile_show_background_effects: Optional[bool] = None
+    mobile_reader_image_size: Optional[int] = None
 
 class MangaLinkCreateSchema(Schema):
     target_source: str
