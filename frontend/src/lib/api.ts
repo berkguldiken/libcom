@@ -106,7 +106,7 @@ async function getFreshSession() {
 
             cachedSession = session;
             console.log('✅ Session fetched, token expires at:',
-                session?.accessTokenExpires ? new Date(session.accessTokenExpires).toISOString() : 'unknown');
+                (session as any)?.accessTokenExpires ? new Date((session as any).accessTokenExpires).toISOString() : 'unknown');
             return session;
         })
         .catch(err => {
