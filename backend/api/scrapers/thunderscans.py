@@ -238,14 +238,16 @@ class ThunderScansScraper(BaseScraper):
                     
                     # Extract latest chapter number
                     latest_chapter = "Latest"
-                    chapter_el = item.select_one(".epxs, .adds, .chap, span.chapter")
+                    # Only use .epxs which contains "Chapter X", avoid .adds which may contain ratings
+                    chapter_el = item.select_one(".epxs")
                     if chapter_el:
                         ch_text = chapter_el.get_text(strip=True)
-                        # Try to extract chapter number
+                        # Try to extract chapter number (requires "chapter", "ch", or "ep" prefix)
                         match = re.search(r'(?:chapter|ch\.?|ep\.?)\s*(\d+(?:\.\d+)?)', ch_text, re.IGNORECASE)
                         if match:
                             latest_chapter = f"Ch. {match.group(1)}"
-                        else:
+                        elif ch_text and not ch_text.replace('.', '').isdigit():
+                            # Use text if it's not just a number (which would be a rating)
                             latest_chapter = ch_text
                     
                     results.append({
