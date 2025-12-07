@@ -69,6 +69,11 @@ REST_AUTH = {
     'USE_JWT': True,
     'JWT_AUTH_COOKIE': 'libcom-auth',
     'JWT_AUTH_REFRESH_COOKIE': 'libcom-refresh-token',
+    'JWT_AUTH_HTTPONLY': False,  # Allow JS to read cookies (for debugging, can set True in prod)
+    'JWT_AUTH_RETURN_EXPIRATION': True,  # Include token expiration in response
+    'JWT_AUTH_SAMESITE': 'None',  # Required for cross-origin cookies (Cloud Run)
+    'JWT_AUTH_SECURE': True,  # Required when SameSite=None (HTTPS only)
+    'SESSION_LOGIN': False,  # Don't create Django session
 }
 
 from datetime import timedelta
