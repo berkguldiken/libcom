@@ -63,27 +63,24 @@ export default function MangaView() {
 
                 const importedManga = await importManga(source, url, external_id);
                 setManga(importedManga);
+                setLoading(false); // Show content immediately
 
-                // Check library status
-                try {
-                    const library = await fetchLibrary();
+                // Fetch library and history in parallel (non-blocking)
+                Promise.all([
+                    fetchLibrary().catch(e => { console.error('Failed to check library status', e); return []; }),
+                    fetchHistory().catch(e => { console.error('Failed to fetch history', e); return []; })
+                ]).then(([library, history]) => {
+                    // Update library status
                     const entry = library.find((e: any) => e.manga.id === importedManga.id);
                     if (entry) {
                         setLibraryStatus(entry.status);
                     }
-                } catch (e) {
-                    console.error('Failed to check library status', e);
-                }
 
-                // Fetch reading history to mark read chapters
-                try {
-                    const history = await fetchHistory();
+                    // Update read chapters
                     const mangaHistory = history.filter((h: any) => h.manga.id === importedManga.id);
                     const readIds = new Set<number>(mangaHistory.map((h: any) => h.chapter.id as number));
                     setReadChapterIds(readIds);
-                } catch (e) {
-                    console.error('Failed to fetch history', e);
-                }
+                });
             } catch (err: any) {
                 console.error('Error fetching manga:', err);
                 let errorMsg = 'Failed to load manga details. ';
@@ -96,7 +93,6 @@ export default function MangaView() {
                 setError(errorMsg);
                 // Reset ref on error so user can retry
                 fetchingUrlRef.current = null;
-            } finally {
                 setLoading(false);
             }
         };
@@ -139,16 +135,20 @@ export default function MangaView() {
             }));
             setSourceBadgeStates(initialStates);
 
-            // Check for already confirmed links
+            // Check for already confirmed links - store in local variable to avoid stale closure
+            let linkedSourceNames = new Set<string>();
+            let confirmedLinksData: { source: string; title: string; url: string }[] = [];
+
             try {
-                const confirmedLinks = await fetchLinkedSources(manga.id);
-                console.log('💾 Found confirmed links:', confirmedLinks);
+                confirmedLinksData = await fetchLinkedSources(manga.id);
+                console.log('💾 Found confirmed links:', confirmedLinksData);
+                linkedSourceNames = new Set(confirmedLinksData.map(l => l.source));
 
                 // Update states for confirmed links
-                if (confirmedLinks.length > 0) {
+                if (confirmedLinksData.length > 0) {
                     setSourceBadgeStates(prev =>
                         prev.map(state => {
-                            const confirmed = confirmedLinks.find(l => l.source === state.source);
+                            const confirmed = confirmedLinksData.find(l => l.source === state.source);
                             if (confirmed) {
                                 return {
                                     ...state,
@@ -171,11 +171,10 @@ export default function MangaView() {
             // Search other sources in parallel (skip already linked and current)
             const otherSources = knownSources.filter(s => s !== source);
             const searchPromises = otherSources.map(async (src) => {
-                // Check if already linked
-                const currentStates = [...sourceBadgeStates];
-                const currentState = currentStates.find(s => s.source === src);
-                if (currentState?.status === 'linked') {
-                    return null; // Skip search for linked sources
+                // Skip if already linked (using local variable, not stale state)
+                if (linkedSourceNames.has(src)) {
+                    console.log(`⏭️ Skipping ${src} - already linked`);
+                    return null;
                 }
 
                 try {
