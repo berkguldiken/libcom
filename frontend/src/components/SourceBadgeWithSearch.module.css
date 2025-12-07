@@ -152,6 +152,39 @@
     border-color: #3498db;
 }
 
+.source-thunderscans {
+    background: rgba(241, 196, 15, 0.2);
+    color: #f1c40f;
+}
+
+.source-thunderscans.active {
+    background: #f1c40f;
+    border-color: #f1c40f;
+    color: #000;
+}
+
+.source-manhuaus {
+    background: rgba(46, 204, 113, 0.2);
+    color: #2ecc71;
+}
+
+.source-manhuaus.active {
+    background: #2ecc71;
+    border-color: #2ecc71;
+    color: #000;
+}
+
+.source-vortexscans {
+    background: rgba(26, 188, 156, 0.2);
+    color: #1abc9c;
+}
+
+.source-vortexscans.active {
+    background: #1abc9c;
+    border-color: #1abc9c;
+    color: #000;
+}
+
 /* Searching state */
 .searching {
     display: flex;

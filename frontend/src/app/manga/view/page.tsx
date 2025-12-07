@@ -130,9 +130,9 @@ export default function MangaView() {
         async function searchAllSources() {
             if (!manga) return; // Safety check
             console.log('🔍 Starting source search for:', manga.title);
-            const knownSources = ['asura', 'flamecomics', 'aquamanga'];
+            const knownSources = ['asura', 'flamecomics', 'aquamanga', 'thunderscans', 'manhuaus', 'vortexscans'];
 
-            // Initialize all badges in searching state (except current)
+            // Initialize current source immediately, others in searching state
             const initialStates: SourceBadgeState[] = knownSources.map(src => ({
                 source: src,
                 status: src === source ? 'current' : 'searching'

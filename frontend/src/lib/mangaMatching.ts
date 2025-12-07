@@ -90,49 +90,59 @@ export async function findPotentialMatches(
     currentSource: string,
     mangaId?: number
 ): Promise<PotentialMatch[]> {
-    const knownSources = ['asura', 'flamecomics', 'aquamanga'];
+    const knownSources = ['asura', 'flamecomics', 'aquamanga', 'thunderscans', 'manhuaus', 'vortexscans'];
     const otherSources = knownSources.filter(s => s !== currentSource);
 
     const titleVariations = generateTitleVariations(mangaTitle);
-    const allPotentialMatches: PotentialMatch[] = [];
 
     console.log('🔍 Searching with variations:', titleVariations);
 
-    // Search each source with each variation
-    for (const src of otherSources) {
+    // Search all sources in parallel
+    const sourceSearchPromises = otherSources.map(async (src) => {
         const foundInSource = new Map<string, PotentialMatch>(); // Dedupe by URL
 
-        for (const variation of titleVariations) {
+        // Search all variations for this source in parallel
+        const variationPromises = titleVariations.map(async (variation) => {
             try {
                 console.log(`🔎 Searching ${src} for: "${variation}"`);
                 const results = await searchMangaBySource(src, variation);
                 console.log(`📚 ${src} results for "${variation}":`, results.length, 'manga found');
-
-                for (const result of results) {
-                    const similarity = calculateSimilarity(mangaTitle, result.title);
-
-                    // Only include if similarity > 0.5 (50%)
-                    if (similarity > 0.5) {
-                        // Keep the best match for this URL
-                        if (!foundInSource.has(result.url) || foundInSource.get(result.url)!.similarity < similarity) {
-                            foundInSource.set(result.url, {
-                                source: src,
-                                url: result.url,
-                                title: result.title,
-                                similarity: similarity,
-                                matchedWith: variation
-                            });
-                        }
-                    }
-                }
+                return { variation, results };
             } catch (e) {
                 console.warn(`Search failed for ${src} with "${variation}":`, e);
+                return { variation, results: [] };
+            }
+        });
+
+        const variationResults = await Promise.all(variationPromises);
+
+        // Process all results from all variations
+        for (const { results } of variationResults) {
+            for (const result of results) {
+                const similarity = calculateSimilarity(mangaTitle, result.title);
+
+                // Only include if similarity > 0.5 (50%)
+                if (similarity > 0.5) {
+                    // Keep the best match for this URL
+                    if (!foundInSource.has(result.url) || foundInSource.get(result.url)!.similarity < similarity) {
+                        foundInSource.set(result.url, {
+                            source: src,
+                            url: result.url,
+                            title: result.title,
+                            similarity: similarity,
+                            matchedWith: mangaTitle
+                        });
+                    }
+                }
             }
         }
 
-        // Add all found matches from this source
-        allPotentialMatches.push(...Array.from(foundInSource.values()));
-    }
+        return Array.from(foundInSource.values());
+    });
+
+    // Wait for all sources to complete
+    const allSourceResults = await Promise.all(sourceSearchPromises);
+    const allPotentialMatches = allSourceResults.flat();
 
     // Sort by similarity (best matches first)
     const sortedMatches = allPotentialMatches.sort((a, b) => b.similarity - a.similarity);
