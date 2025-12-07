@@ -71,14 +71,17 @@ const handler = NextAuth({
                         console.log("🔑 refresh_token:", data.refresh_token);
                         console.log("🔑 refresh:", data.refresh);
 
-                        token.accessToken = data.access_token || data.access;
-                        token.refreshToken = data.refresh_token || data.refresh;
+                        const newAccessToken = (data.access_token || data.access) as string | undefined;
+                        const newRefreshToken = (data.refresh_token || data.refresh) as string | undefined;
+
+                        token.accessToken = newAccessToken;
+                        token.refreshToken = newRefreshToken;
 
                         console.log("💾 Stored accessToken:", token.accessToken ? "YES" : "NO");
                         console.log("💾 Stored refreshToken:", token.refreshToken ? "YES" : "NO");
 
                         // Token expires in 60 minutes (3600 seconds)
-                        token.accessTokenExpires = getAccessExpiryMillis(token.accessToken) || (Date.now() + 60 * 60 * 1000);
+                        token.accessTokenExpires = getAccessExpiryMillis(newAccessToken) || (Date.now() + 60 * 60 * 1000);
                         console.log("✅ Token stored, expires at:", new Date(token.accessTokenExpires as number).toISOString());
                     } else {
                         const errorText = await response.text();
@@ -113,8 +116,9 @@ const handler = NextAuth({
                         // Some backends return `access` while others return `access_token`.
                         // Support both to avoid dropping the refreshed access token and
                         // forcing the user to reauthenticate after expiration.
-                        token.accessToken = data.access || data.access_token;
-                        token.accessTokenExpires = getAccessExpiryMillis(token.accessToken) || (Date.now() + 60 * 60 * 1000);
+                        const refreshedAccessToken = (data.access || data.access_token) as string | undefined;
+                        token.accessToken = refreshedAccessToken;
+                        token.accessTokenExpires = getAccessExpiryMillis(refreshedAccessToken) || (Date.now() + 60 * 60 * 1000);
 
                         // Some backends rotate refresh tokens on every refresh.
                         // If a new refresh token is returned, persist it so the next
