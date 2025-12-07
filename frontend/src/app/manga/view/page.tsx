@@ -61,26 +61,30 @@ export default function MangaView() {
                 setLoading(true);
                 const external_id = url.split('/').filter(Boolean).pop() || '';
 
-                const importedManga = await importManga(source, url, external_id);
-                setManga(importedManga);
-                setLoading(false); // Show content immediately
-
-                // Fetch library and history in parallel (non-blocking)
-                Promise.all([
-                    fetchLibrary().catch(e => { console.error('Failed to check library status', e); return []; }),
+                // Fetch manga details and history in parallel
+                const [importedManga, history] = await Promise.all([
+                    importManga(source, url, external_id),
                     fetchHistory().catch(e => { console.error('Failed to fetch history', e); return []; })
-                ]).then(([library, history]) => {
-                    // Update library status
-                    const entry = library.find((e: any) => e.manga.id === importedManga.id);
-                    if (entry) {
-                        setLibraryStatus(entry.status);
-                    }
+                ]);
 
-                    // Update read chapters
-                    const mangaHistory = history.filter((h: any) => h.manga.id === importedManga.id);
-                    const readIds = new Set<number>(mangaHistory.map((h: any) => h.chapter.id as number));
-                    setReadChapterIds(readIds);
-                });
+                setManga(importedManga);
+
+                // Set read chapters immediately with manga (so they appear together)
+                const mangaHistory = history.filter((h: any) => h.manga.id === importedManga.id);
+                const readIds = new Set<number>(mangaHistory.map((h: any) => h.chapter.id as number));
+                setReadChapterIds(readIds);
+
+                setLoading(false); // Show content with read indicators
+
+                // Fetch library status async (can load after since it's less jarring)
+                fetchLibrary()
+                    .then(library => {
+                        const entry = library.find((e: any) => e.manga.id === importedManga.id);
+                        if (entry) {
+                            setLibraryStatus(entry.status);
+                        }
+                    })
+                    .catch(e => console.error('Failed to check library status', e));
             } catch (err: any) {
                 console.error('Error fetching manga:', err);
                 let errorMsg = 'Failed to load manga details. ';
