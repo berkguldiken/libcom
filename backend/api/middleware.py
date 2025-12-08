@@ -41,6 +41,10 @@ class LockdownMiddleware:
         # Allow image proxy (img src can't send custom headers)
         if '/proxy/image' in path:
             return self.get_response(request)
+        
+        # Allow health check endpoint (for keepalive pings and monitoring)
+        if path in ['/health', '/health/', '/api/health', '/api/health/']:
+            return self.get_response(request)
 
         # 3. Check for valid lockdown token (header-based, mobile-friendly)
         # Also check query param for EventSource/SSE which can't send headers

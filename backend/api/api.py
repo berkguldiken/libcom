@@ -80,6 +80,12 @@ class MergedLatestUpdateSchema(Schema):
 
 # --- Endpoints ---
 
+@api.get("/health")
+def health_check(request):
+    """Health check endpoint for keepalive pings and monitoring. Exempt from lockdown."""
+    from django.utils import timezone
+    return {"status": "ok", "timestamp": timezone.now().isoformat()}
+
 class LockdownVerifySchema(Schema):
     password: str
 

@@ -33,4 +33,15 @@ python manage.py collectstatic --noinput || true
 
 # Start server
 echo "🌐 Starting Django server on port $PORT..."
-exec gunicorn config.wsgi:application --bind 0.0.0.0:$PORT --workers 3
+# Cloud Run optimization:
+# - 2 workers max (Cloud Run free tier has limited memory)
+# - max-requests: restart workers after N requests to prevent memory leaks
+# - max-requests-jitter: random jitter to prevent all workers restarting at once
+# - timeout: kill slow requests
+exec gunicorn config.wsgi:application \
+    --bind 0.0.0.0:$PORT \
+    --workers 2 \
+    --threads 4 \
+    --max-requests 500 \
+    --max-requests-jitter 50 \
+    --timeout 120
