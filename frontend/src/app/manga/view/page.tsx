@@ -4,7 +4,7 @@ import { useEffect, useState, useRef } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import Navbar from '@/components/Navbar';
-import { importManga, fetchLibrary, updateLibraryStatus, removeFromLibrary, fetchHistory, linkMangaToSource, fetchLinkedSources, getProxyImageUrl } from '@/lib/api';
+import { importManga, fetchLibrary, updateLibraryStatus, removeFromLibrary, fetchMangaHistory, linkMangaToSource, fetchLinkedSources, getProxyImageUrl } from '@/lib/api';
 import { getSourceAlias } from '@/lib/sourceUtils';
 import { findPotentialMatches } from '@/lib/mangaMatching';
 import SourceBadgeWithSearch, { SourceBadgeState, SourceMatch } from '@/components/SourceBadgeWithSearch';
@@ -61,17 +61,18 @@ export default function MangaView() {
                 setLoading(true);
                 const external_id = url.split('/').filter(Boolean).pop() || '';
 
-                // Fetch manga details and history in parallel
-                const [importedManga, history] = await Promise.all([
-                    importManga(source, url, external_id),
-                    fetchHistory().catch(e => { console.error('Failed to fetch history', e); return []; })
-                ]);
-
+                // First fetch manga details
+                const importedManga = await importManga(source, url, external_id);
                 setManga(importedManga);
 
-                // Set read chapters immediately with manga (so they appear together)
-                const mangaHistory = history.filter((h: any) => h.manga.id === importedManga.id);
-                const readIds = new Set<number>(mangaHistory.map((h: any) => h.chapter.id as number));
+                // Fetch all read chapters for this specific manga (not just latest)
+                const history = await fetchMangaHistory(importedManga.id).catch(e => {
+                    console.error('Failed to fetch manga history', e);
+                    return [];
+                });
+
+                // Set ALL read chapter IDs for this manga
+                const readIds = new Set<number>(history.map((h: any) => h.chapter.id as number));
                 setReadChapterIds(readIds);
 
                 setLoading(false); // Show content with read indicators

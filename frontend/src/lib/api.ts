@@ -321,6 +321,12 @@ export async function fetchHistory(limit: number = 10, offset: number = 0) {
     return res.json();
 }
 
+export async function fetchMangaHistory(mangaId: number) {
+    const res = await apiFetch(`${API_BASE}/history/manga/${mangaId}`);
+    if (!res.ok) throw new Error('Failed to fetch manga history');
+    return res.json();
+}
+
 export async function deleteHistory(historyId: number) {
     const res = await apiFetch(`${API_BASE}/history/${historyId}`, {
         method: 'DELETE',

@@ -615,6 +615,24 @@ def get_history(request, limit: int = 10, offset: int = 0):
         .order_by('-last_read_at')[offset:offset+limit]
     return qs
 
+@api.get("/history/manga/{manga_id}", auth=optional_jwt_auth, response=List[HistorySchema])
+def get_manga_history(request, manga_id: int):
+    """
+    Get all read chapters for a specific manga.
+    Returns all history entries (all read chapters) for the given manga.
+    Used on the manga detail page to show which chapters have been read.
+    """
+    if not request.user.is_authenticated:
+        return []
+
+    from .models import History
+    
+    # Get all history entries for this manga, ordered by chapter
+    qs = History.objects.filter(user=request.user, manga_id=manga_id)\
+        .select_related('manga', 'manga__source', 'chapter')\
+        .order_by('-last_read_at')
+    return qs
+
 @api.post("/library", auth=jwt_auth, response={200: Schema, 401: Schema, 404: Schema})
 def update_library(request, payload: LibraryUpdateSchema):
     import logging
