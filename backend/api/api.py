@@ -160,6 +160,7 @@ def search_manga(request, q: str, source: str = None, limit: int = 20):
     """
     from django.db.models import Q
     from django.utils import timezone
+    import concurrent.futures
     
     # 1. Search Database first
     db_query = Q(title__icontains=q) | Q(author__icontains=q)
@@ -171,13 +172,108 @@ def search_manga(request, q: str, source: str = None, limit: int = 20):
     # Get DB results (for deduplication)
     db_results_dict = {(m.source.name, m.external_id): m for m in qs}
     
-    # 2. ALWAYS search scrapers (don't wait to see if DB has enough results)
-    # This ensures we find manga that haven't been updated recently
-    sources_to_search = [source] if source else SCRAPERS.keys()
+    # 2. Search all scrapers IN PARALLEL
+    sources_to_search = [source] if source else list(SCRAPERS.keys())
     
-    for src_name in sources_to_search:
+    def search_source(src_name):
+        """Search a single source and return results"""
+        try:
+            results = search_remote_manga(src_name, q)
+            return (src_name, results)
+        except Exception as e:
+            print(f"Error searching {src_name}: {e}")
+            return (src_name, [])
+    
+    # Execute all searches in parallel with timeout
+    with concurrent.futures.ThreadPoolExecutor(max_workers=len(sources_to_search)) as executor:
+        future_map = {executor.submit(search_source, src): src for src in sources_to_search}
+        
+        # Wait for ALL to complete (or timeout after 10 seconds)
+        done, not_done = concurrent.futures.wait(
+            future_map.keys(),
+            timeout=10,
+            return_when=concurrent.futures.ALL_COMPLETED
+        )
+        
+        # Process completed results
+        for future in done:
+            try:
+                src_name, remote_results = future.result()
+                
+                if not remote_results:
+                    continue
+                
+                # Get or create source
+                scraper = get_scraper(src_name)
+                source_obj, _ = Source.objects.get_or_create(
+                    name=src_name, 
+                    defaults={'base_url': scraper.base_url if scraper else 'https://example.com'}
+                )
+                
+                for item in remote_results:
+                    # Extract external_id
+                    external_id = item.get('external_id')
+                    if not external_id and item.get('url'):
+                        external_id = item['url'].strip('/').split('/')[-1]
+                        
+                    if external_id:
+                        # Save to DB (or update if exists)
+                        manga, created = Manga.objects.update_or_create(
+                            source=source_obj,
+                            external_id=external_id,
+                            defaults={
+                                'title': item['title'],
+                                'cover_image': item.get('cover_image'),
+                                'url': item['url'],
+                                'last_seen': timezone.now()
+                            }
+                        )
+                        # Add to results dict (won't duplicate if already from DB)
+                        db_results_dict[(src_name, external_id)] = manga
+                        
+            except Exception as e:
+                print(f"Error processing search result: {e}")
+                import traceback
+                traceback.print_exc()
+        
+        # Log any timed out sources
+        if not_done:
+            timed_out = [future_map[f] for f in not_done]
+            print(f"Warning: Search timed out for sources: {timed_out}")
+    
+    # 3. Return combined results (DB + newly discovered)
+    final_results = list(db_results_dict.values())[:limit]
+    return final_results
+
+@api.get("/manga/search/stream")
+def search_manga_stream(request, q: str):
+    """
+    SSE streaming search endpoint.
+    Streams results as each source completes - no waiting for all.
+    
+    Returns Server-Sent Events:
+    - data: {"source": "asura", "results": [...], "done": false}
+    - data: {"source": null, "results": [], "done": true}
+    """
+    import json
+    import queue
+    import threading
+    import concurrent.futures
+    from django.http import StreamingHttpResponse
+    from django.utils import timezone
+    
+    result_queue = queue.Queue()
+    sources_to_search = list(SCRAPERS.keys())
+    total_sources = len(sources_to_search)
+    completed_count = [0]  # Use list to allow mutation in nested function
+    
+    def search_and_save(src_name):
+        """Search a source and save results to DB"""
         try:
             remote_results = search_remote_manga(src_name, q)
+            
+            if not remote_results:
+                return (src_name, [])
             
             # Get or create source
             scraper = get_scraper(src_name)
@@ -186,14 +282,13 @@ def search_manga(request, q: str, source: str = None, limit: int = 20):
                 defaults={'base_url': scraper.base_url if scraper else 'https://example.com'}
             )
             
+            saved_manga = []
             for item in remote_results:
-                # Extract external_id
                 external_id = item.get('external_id')
                 if not external_id and item.get('url'):
                     external_id = item['url'].strip('/').split('/')[-1]
                     
                 if external_id:
-                    # Save to DB (or update if exists)
                     manga, created = Manga.objects.update_or_create(
                         source=source_obj,
                         external_id=external_id,
@@ -204,17 +299,68 @@ def search_manga(request, q: str, source: str = None, limit: int = 20):
                             'last_seen': timezone.now()
                         }
                     )
-                    # Add to results dict (won't duplicate if already from DB)
-                    db_results_dict[(src_name, external_id)] = manga
-                    
+                    # Convert to dict for JSON serialization
+                    saved_manga.append({
+                        'id': manga.id,
+                        'title': manga.title,
+                        'cover_image': manga.cover_image,
+                        'url': manga.url,
+                        'source': {
+                            'id': source_obj.id,
+                            'name': source_obj.name,
+                            'base_url': source_obj.base_url,
+                            'is_active': source_obj.is_active
+                        },
+                        'source_id': source_obj.id,
+                        'external_id': external_id,
+                        'author': manga.author,
+                        'status': manga.status
+                    })
+            
+            return (src_name, saved_manga)
         except Exception as e:
             print(f"Error searching {src_name}: {e}")
-            import traceback
-            traceback.print_exc()
+            return (src_name, [])
     
-    # 3. Return combined results (DB + newly discovered)
-    final_results = list(db_results_dict.values())[:limit]
-    return final_results
+    def search_worker(src_name):
+        """Worker that searches and puts results in queue"""
+        result = search_and_save(src_name)
+        result_queue.put(result)
+        completed_count[0] += 1
+        if completed_count[0] >= total_sources:
+            result_queue.put(None)  # Signal completion
+    
+    def event_generator():
+        """Generate SSE events"""
+        # Start all searches in parallel
+        with concurrent.futures.ThreadPoolExecutor(max_workers=total_sources) as executor:
+            for src in sources_to_search:
+                executor.submit(search_worker, src)
+            
+            # Yield results as they come in
+            while True:
+                try:
+                    result = result_queue.get(timeout=15)
+                    if result is None:
+                        # All done
+                        yield f"data: {json.dumps({'source': None, 'results': [], 'done': True})}\n\n"
+                        break
+                    
+                    src_name, manga_list = result
+                    yield f"data: {json.dumps({'source': src_name, 'results': manga_list, 'done': False})}\n\n"
+                    
+                except queue.Empty:
+                    # Timeout - send done signal
+                    yield f"data: {json.dumps({'source': None, 'results': [], 'done': True})}\n\n"
+                    break
+    
+    response = StreamingHttpResponse(
+        event_generator(),
+        content_type='text/event-stream'
+    )
+    response['Cache-Control'] = 'no-cache'
+    response['X-Accel-Buffering'] = 'no'
+    return response
 
 @api.get("/manga/search-by-source", response=List[MangaSchema])
 def search_manga_by_source(request, source: str, query: str):

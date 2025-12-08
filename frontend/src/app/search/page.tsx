@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from 'react';
-import { useSearchParams, useRouter } from 'next/navigation';
-import { searchManga, getProxyImageUrl } from '@/lib/api';
+import { useEffect, useState, useRef, useCallback } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { getProxyImageUrl } from '@/lib/api';
 import Navbar from '@/components/Navbar';
+import SearchPortal from '@/components/SearchPortal';
 import { useSettings } from '@/contexts/SettingsContext';
 import { getSourceAlias } from '@/lib/sourceUtils';
 import Link from 'next/link';
@@ -21,35 +22,84 @@ interface SearchResult {
     status: string | null;
 }
 
+const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api';
+const TOTAL_SOURCES = 6; // Number of scrapers
+
 export default function SearchPage() {
     const searchParams = useSearchParams();
-    const router = useRouter();
     const query = searchParams.get('q');
 
     const [results, setResults] = useState<SearchResult[]>([]);
-    const [loading, setLoading] = useState(false);
+    const [isSearching, setIsSearching] = useState(false);
+    const [sourcesCompleted, setSourcesCompleted] = useState(0);
     const [error, setError] = useState<string | null>(null);
     const { uiSize } = useSettings();
+    const eventSourceRef = useRef<EventSource | null>(null);
+    const seenIdsRef = useRef<Set<number>>(new Set());
+
+    const startStreamingSearch = useCallback((q: string) => {
+        // Close any existing connection
+        if (eventSourceRef.current) {
+            eventSourceRef.current.close();
+        }
+
+        // Reset state
+        setResults([]);
+        setIsSearching(true);
+        setSourcesCompleted(0);
+        setError(null);
+        seenIdsRef.current = new Set();
+
+        // Connect to SSE endpoint
+        const eventSource = new EventSource(`${API_BASE}/manga/search/stream?q=${encodeURIComponent(q)}`);
+        eventSourceRef.current = eventSource;
+
+        eventSource.onmessage = (event) => {
+            try {
+                const data = JSON.parse(event.data);
+
+                if (data.done) {
+                    setIsSearching(false);
+                    eventSource.close();
+                    return;
+                }
+
+                // Add new results, avoiding duplicates
+                if (data.results && data.results.length > 0) {
+                    setResults(prev => {
+                        const newResults = data.results.filter((r: SearchResult) => {
+                            if (seenIdsRef.current.has(r.id)) return false;
+                            seenIdsRef.current.add(r.id);
+                            return true;
+                        });
+                        return [...prev, ...newResults];
+                    });
+                }
+
+                setSourcesCompleted(prev => prev + 1);
+            } catch (err) {
+                console.error('Error parsing SSE data:', err);
+            }
+        };
+
+        eventSource.onerror = (err) => {
+            console.error('SSE error:', err);
+            setIsSearching(false);
+            eventSource.close();
+        };
+    }, []);
 
     useEffect(() => {
         if (query) {
-            fetchResults(query);
+            startStreamingSearch(query);
         }
-    }, [query]);
 
-    const fetchResults = async (q: string) => {
-        setLoading(true);
-        setError(null);
-        try {
-            const data = await searchManga(q);
-            setResults(data);
-        } catch (err) {
-            console.error(err);
-            setError('Failed to fetch search results');
-        } finally {
-            setLoading(false);
-        }
-    };
+        return () => {
+            if (eventSourceRef.current) {
+                eventSourceRef.current.close();
+            }
+        };
+    }, [query, startStreamingSearch]);
 
     if (!query) {
         return (
@@ -66,11 +116,9 @@ export default function SearchPage() {
             <div className={styles.container}>
                 <h1>Search Results for "{query}"</h1>
 
-                {loading && <div className={styles.loading}>Searching catalog and sources...</div>}
-
                 {error && <div className={styles.error}>{error}</div>}
 
-                {!loading && !error && results.length === 0 && (
+                {!isSearching && !error && results.length === 0 && (
                     <div className={styles.noResults}>
                         No manga found. Try a different search term.
                     </div>
@@ -82,11 +130,22 @@ export default function SearchPage() {
                         '--card-gap': uiSize === 'extra-small' ? '0.75rem' : uiSize === 'small' ? '1rem' : uiSize === 'large' ? '2rem' : '1.5rem'
                     } as React.CSSProperties}
                 >
-                    {results.map((manga) => (
+                    {/* Search Portal - always first when searching */}
+                    <SearchPortal
+                        isActive={isSearching}
+                        sourcesCompleted={sourcesCompleted}
+                        totalSources={TOTAL_SOURCES}
+                    />
+
+                    {/* Results with entry animation */}
+                    {results.map((manga, index) => (
                         <Link
                             href={`/manga/view?source=${manga.source.name}&url=${encodeURIComponent(manga.url)}`}
                             key={manga.id}
                             className={styles.updateCard}
+                            style={{
+                                animationDelay: `${Math.min(index * 0.05, 0.5)}s`
+                            }}
                         >
                             <div className={styles.imageWrapper}>
                                 <img
@@ -101,7 +160,6 @@ export default function SearchPage() {
                                     <span className={`${styles.updateBadge} ${styles[`source-${manga.source.name}`]}`}>
                                         {getSourceAlias(manga.source.name)}
                                     </span>
-                                    {manga.author && <span className={styles.updateChapter}>{manga.author}</span>}
                                     {manga.status && <span className={styles.updateTime}>{manga.status}</span>}
                                 </div>
                             </div>
@@ -112,3 +170,4 @@ export default function SearchPage() {
         </main>
     );
 }
+

@@ -1,0 +1,167 @@
+.portalContainer {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    aspect-ratio: 3/4;
+    background: linear-gradient(145deg, rgba(20, 20, 30, 0.9), rgba(10, 10, 20, 0.95));
+    border-radius: var(--radius-lg);
+    border: 2px solid rgba(77, 168, 255, 0.3);
+    position: relative;
+    overflow: hidden;
+    min-height: 280px;
+}
+
+.portal {
+    position: relative;
+    width: 120px;
+    height: 120px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+/* Outer spinning ring */
+.outerRing {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    border: 3px solid transparent;
+    border-top-color: #4da8ff;
+    border-right-color: #00d4ff;
+    animation: spin 1.5s linear infinite;
+}
+
+.outerRing::before {
+    content: '';
+    position: absolute;
+    inset: 4px;
+    border-radius: 50%;
+    border: 2px solid transparent;
+    border-bottom-color: #a855f7;
+    border-left-color: #ec4899;
+    animation: spin 2s linear infinite reverse;
+}
+
+/* Inner glowing orb */
+.innerOrb {
+    position: relative;
+    width: 60px;
+    height: 60px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 30% 30%, #4da8ff, #0066cc, #003366);
+    box-shadow:
+        0 0 30px rgba(77, 168, 255, 0.6),
+        0 0 60px rgba(77, 168, 255, 0.3),
+        inset 0 0 20px rgba(255, 255, 255, 0.2);
+    animation: pulse 2s ease-in-out infinite;
+}
+
+.orbCore {
+    position: absolute;
+    inset: 20%;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(255, 255, 255, 0.8), rgba(77, 168, 255, 0.4));
+    animation: corePulse 1s ease-in-out infinite alternate;
+}
+
+/* Particle effects */
+.particles {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+}
+
+.particle {
+    position: absolute;
+    width: 6px;
+    height: 6px;
+    background: #4da8ff;
+    border-radius: 50%;
+    left: 50%;
+    top: 50%;
+    animation: particleOrbit 3s linear infinite;
+    animation-delay: calc(var(--i) * -0.375s);
+    box-shadow: 0 0 10px #4da8ff;
+}
+
+/* Progress indicator */
+.progress {
+    margin-top: 1.5rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.25rem;
+    color: var(--text-secondary);
+    font-size: 0.9rem;
+}
+
+.counter {
+    font-size: 0.8rem;
+    color: #4da8ff;
+    font-weight: 600;
+}
+
+/* Animations */
+@keyframes spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@keyframes pulse {
+
+    0%,
+    100% {
+        transform: scale(1);
+        opacity: 1;
+    }
+
+    50% {
+        transform: scale(1.05);
+        opacity: 0.9;
+    }
+}
+
+@keyframes corePulse {
+    from {
+        opacity: 0.6;
+        transform: scale(0.9);
+    }
+
+    to {
+        opacity: 1;
+        transform: scale(1.1);
+    }
+}
+
+@keyframes particleOrbit {
+    0% {
+        transform: rotate(calc(var(--i) * 45deg)) translateX(55px) scale(1);
+        opacity: 1;
+    }
+
+    50% {
+        opacity: 0.5;
+    }
+
+    100% {
+        transform: rotate(calc(var(--i) * 45deg + 360deg)) translateX(55px) scale(0.5);
+        opacity: 0;
+    }
+}
+
+/* Card entry animation - used on search results */
+@keyframes cardEnter {
+    from {
+        opacity: 0;
+        transform: scale(0.8) translateY(20px);
+    }
+
+    to {
+        opacity: 1;
+        transform: scale(1) translateY(0);
+    }
+}
