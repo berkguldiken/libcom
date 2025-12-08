@@ -43,7 +43,8 @@ class LockdownMiddleware:
             return self.get_response(request)
 
         # 3. Check for valid lockdown token (header-based, mobile-friendly)
-        token = request.headers.get('X-Lockdown-Token')
+        # Also check query param for EventSource/SSE which can't send headers
+        token = request.headers.get('X-Lockdown-Token') or request.GET.get('token')
         if token:
             try:
                 from django.core import signing

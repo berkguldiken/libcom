@@ -50,8 +50,13 @@ export default function SearchPage() {
         setError(null);
         seenIdsRef.current = new Set();
 
-        // Connect to SSE endpoint
-        const eventSource = new EventSource(`${API_BASE}/manga/search/stream?q=${encodeURIComponent(q)}`);
+        // Get lockdown token from localStorage (EventSource can't send headers)
+        const lockdownToken = localStorage.getItem('lockdown_token') || '';
+
+        // Connect to SSE endpoint with token as query param
+        const eventSource = new EventSource(
+            `${API_BASE}/manga/search/stream?q=${encodeURIComponent(q)}&token=${encodeURIComponent(lockdownToken)}`
+        );
         eventSourceRef.current = eventSource;
 
         eventSource.onmessage = (event) => {
