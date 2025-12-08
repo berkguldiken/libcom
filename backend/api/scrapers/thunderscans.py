@@ -211,15 +211,17 @@ class ThunderScansScraper(BaseScraper):
             return []
     
     def get_latest_updates(self, page=1):
-        """Get latest updates"""
+        """Get latest updates from homepage"""
         try:
-            url = f"{self.base_url}{self.manga_path}"
+            # Use homepage, not /comics - homepage has the latest-updates section with chapter info
+            url = f"{self.base_url}/"
             soup = self._get_soup(url)
             if not soup:
                 return []
             
             results = []
-            items = soup.select("div.bsx, div.listupd article")
+            # Select from the latest-updates section
+            items = soup.select(".latest-updates .bsx, #manga-posts .bsx, div.bs.styletere .bsx")
             
             for item in items:
                 try:
@@ -228,26 +230,25 @@ class ThunderScansScraper(BaseScraper):
                         continue
                     
                     manga_url = link.get('href', '')
-                    title_el = item.select_one(".tt, .entry-title")
-                    title = title_el.get_text(strip=True) if title_el else link.get('title', 'Unknown')
+                    title_el = item.select_one(".tt, .bigor a, a")
+                    title = title_el.get('title', '') or title_el.get_text(strip=True) if title_el else 'Unknown'
                     
                     img = item.select_one("img")
                     cover_image = None
                     if img:
                         cover_image = img.get('data-src') or img.get('src')
                     
-                    # Extract latest chapter number
+                    # Extract latest chapter from chapter-list section
                     latest_chapter = "Latest"
-                    # Only use .epxs which contains "Chapter X", avoid .adds which may contain ratings
-                    chapter_el = item.select_one(".epxs")
+                    # The chapter is in .chapter-list .adds .epxs
+                    chapter_el = item.select_one(".chapter-list .epxs, .adds .epxs")
                     if chapter_el:
                         ch_text = chapter_el.get_text(strip=True)
-                        # Try to extract chapter number (requires "chapter", "ch", or "ep" prefix)
+                        # Try to extract chapter number
                         match = re.search(r'(?:chapter|ch\.?|ep\.?)\s*(\d+(?:\.\d+)?)', ch_text, re.IGNORECASE)
                         if match:
                             latest_chapter = f"Ch. {match.group(1)}"
                         elif ch_text and not ch_text.replace('.', '').isdigit():
-                            # Use text if it's not just a number (which would be a rating)
                             latest_chapter = ch_text
                     
                     results.append({
