@@ -373,19 +373,6 @@ export default function Reader() {
                     </div>
                 )}
             </div>
-
-            {/* Floating Progress Bar */}
-            {images.length > 0 && (
-                <div className={styles.progressBarContainer}>
-                    <div
-                        className={styles.progressBarFill}
-                        style={{ width: `${readingProgress}%` }}
-                    />
-                    <div className={styles.progressText}>
-                        Page {currentImageIndex + 1} of {images.length}
-                    </div>
-                </div>
-            )}
         </div>
     );
 }
