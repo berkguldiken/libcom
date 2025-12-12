@@ -130,6 +130,9 @@
   text-decoration: none;
   background: rgba(255, 255, 255, 0.05);
   border: 1px solid rgba(255, 255, 255, 0.1);
+  /* Ensure consistent card sizing */
+  display: flex;
+  flex-direction: column;
 }
 
 .deleteBtn {
@@ -179,6 +182,12 @@
 
 .updateInfo {
   padding: 1rem;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  /* Allow flex shrinking */
+  overflow: hidden;
 }
 
 .updateTitle {
@@ -427,6 +436,13 @@
   flex-direction: column;
   gap: 0.5rem;
   margin-top: 0.75rem;
+  /* Limit height and add scroll for many chapters */
+  max-height: 120px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  /* Custom scrollbar for chapter list */
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
 }
 
 .chapterRow {
@@ -467,4 +483,111 @@
   font-size: 0.65rem;
   padding: 0.15rem 0.4rem;
   white-space: nowrap;
+}
+
+/* ============================================
+   MOBILE RESPONSIVE IMPROVEMENTS
+   ============================================ */
+
+/* Tablet: Enhanced touch targets and layout */
+@media (max-width: 768px) {
+  .deleteBtn {
+    width: 2.75rem;
+    height: 2.75rem;
+    font-size: 1.2rem;
+    opacity: 0.9;
+    transform: scale(1);
+  }
+
+  .updateInfo {
+    padding: 0.75rem;
+  }
+
+  .updateTitle {
+    font-size: 0.9rem;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+
+  .chapterList {
+    max-height: 100px;
+    gap: 0.4rem;
+  }
+
+  .chapterRow {
+    padding: 0.4rem;
+  }
+
+  .chapterRow .updateChapter {
+    font-size: 0.8rem;
+  }
+
+  .chapterRow .updateTime {
+    font-size: 0.65rem;
+  }
+}
+
+/* Mobile: Compact layout with better touch support */
+@media (max-width: 480px) {
+  .updateInfo {
+    padding: 0.6rem;
+  }
+
+  .updateTitle {
+    font-size: 0.85rem;
+    margin-bottom: 0.35rem;
+  }
+
+  .chapterList {
+    gap: 0.3rem;
+    max-height: 85px;
+    margin-top: 0.5rem;
+  }
+
+  .chapterRow {
+    padding: 0.35rem;
+    flex-wrap: wrap;
+    gap: 0.2rem;
+  }
+
+  .chapterInfo {
+    flex: 1 1 60%;
+    min-width: 0;
+  }
+
+  .chapterRow .updateChapter {
+    font-size: 0.75rem;
+  }
+
+  .chapterRow .updateTime {
+    font-size: 0.6rem;
+  }
+
+  .chapterRow .updateBadge {
+    font-size: 0.55rem;
+    padding: 0.1rem 0.3rem;
+  }
+
+  /* Ensure View All card matches others */
+  .viewAllCard {
+    min-height: auto;
+    aspect-ratio: 2/3;
+  }
+
+  .viewAllContent {
+    padding: 1rem;
+  }
+
+  .viewAllIcon {
+    font-size: 2rem;
+    margin-bottom: 0.5rem;
+  }
+
+  .viewAllText {
+    font-size: 1rem;
+  }
+
+  .viewAllCount {
+    font-size: 0.8rem;
+  }
 }
