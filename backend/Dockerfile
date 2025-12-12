@@ -35,5 +35,5 @@ RUN chmod +x /app/docker-entrypoint.sh
 # Expose port
 EXPOSE 8000
 
-# Run entrypoint
-ENTRYPOINT ["/app/docker-entrypoint.sh"]
+# Run entrypoint (CMD allows docker-compose to fully override with 'command')
+CMD ["/app/docker-entrypoint.sh"]

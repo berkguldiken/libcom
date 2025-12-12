@@ -372,6 +372,62 @@ export default function Reader() {
                         <p>No images available for this chapter</p>
                     </div>
                 )}
+
+                {/* End of Chapter Navigation */}
+                <div className={styles.endNavigation}>
+                    <div className={styles.endNavButtons}>
+                        {hasPrevious && previousChapter ? (
+                            <Link
+                                href={buildChapterUrl(previousChapter)}
+                                className={styles.endNavBtn}
+                            >
+                                <span className={styles.endNavArrow}>◀</span>
+                                <span className={styles.endNavText}>
+                                    <span className={styles.endNavLabel}>Previous Chapter</span>
+                                    <span className={styles.endNavChapter}>{previousChapter.title}</span>
+                                </span>
+                            </Link>
+                        ) : (
+                            <div className={`${styles.endNavBtn} ${styles.endNavDisabled}`}>
+                                <span className={styles.endNavArrow}>◀</span>
+                                <span className={styles.endNavText}>
+                                    <span className={styles.endNavLabel}>Previous Chapter</span>
+                                    <span className={styles.endNavChapter}>No previous chapter</span>
+                                </span>
+                            </div>
+                        )}
+
+                        {hasNext && nextChapter ? (
+                            <Link
+                                href={buildChapterUrl(nextChapter)}
+                                className={styles.endNavBtn}
+                            >
+                                <span className={styles.endNavText}>
+                                    <span className={styles.endNavLabel}>Next Chapter</span>
+                                    <span className={styles.endNavChapter}>{nextChapter.title}</span>
+                                </span>
+                                <span className={styles.endNavArrow}>▶</span>
+                            </Link>
+                        ) : (
+                            <div className={`${styles.endNavBtn} ${styles.endNavDisabled}`}>
+                                <span className={styles.endNavText}>
+                                    <span className={styles.endNavLabel}>Next Chapter</span>
+                                    <span className={styles.endNavChapter}>No next chapter</span>
+                                </span>
+                                <span className={styles.endNavArrow}>▶</span>
+                            </div>
+                        )}
+                    </div>
+
+                    {mangaData && (
+                        <Link
+                            href={`/manga/view?source=${source}&url=${encodeURIComponent(mangaData.url)}`}
+                            className={styles.endNavBackToDetails}
+                        >
+                            📖 Back to Manga Details
+                        </Link>
+                    )}
+                </div>
             </div>
         </div>
     );

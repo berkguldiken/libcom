@@ -25,7 +25,7 @@ services:
       context: ./backend
       dockerfile: Dockerfile
     container_name: libcom_backend
-    command: /app/docker-entrypoint.sh
+    command: bash -c "python manage.py migrate --noinput && python manage.py init_sources || true && python manage.py runserver 0.0.0.0:8000"
     volumes:
       - ./backend:/app
       - static_volume:/app/staticfiles
@@ -34,7 +34,7 @@ services:
     environment:
       - DEBUG=1
       - SECRET_KEY=your-secret-key-change-in-production
-      - DATABASE_URL=postgresql://libcom:libcom_password@db:5432/libcom
+      - DATABASE_URL=postgresql://libcom:libcom_password@db:5432/libcom?sslmode=disable
       - ALLOWED_HOSTS=localhost,127.0.0.1,backend
     env_file:
       - ./backend/.env

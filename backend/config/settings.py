@@ -171,12 +171,15 @@ WSGI_APPLICATION = 'config.wsgi.application'
 # https://docs.djangoproject.com/en/5.2/ref/settings/#databases
 
 if os.getenv('DATABASE_URL'):
-    print(f"DEBUG: Using DATABASE_URL from environment starting with: {os.getenv('DATABASE_URL')[:20]}...")
+    database_url = os.getenv('DATABASE_URL')
+    print(f"DEBUG: Using DATABASE_URL from environment starting with: {database_url[:20]}...")
+    # Disable SSL if sslmode=disable is in the URL (for local Docker development)
+    ssl_required = 'sslmode=disable' not in database_url
     DATABASES = {
         'default': dj_database_url.config(
-            default=os.getenv('DATABASE_URL'),
+            default=database_url,
             conn_max_age=600,
-            ssl_require=True
+            ssl_require=ssl_required
         )
     }
 else:
