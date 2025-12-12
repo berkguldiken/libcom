@@ -172,7 +172,7 @@ export default function Home() {
                     className={`${styles.readingTab} ${readingTab === 'new' ? styles.active : ''}`}
                     onClick={() => setReadingTab('new')}
                   >
-                    🆕 New From Library
+                    🆕 New Chapters From Followed Comics
                     {libraryUpdates.length > 0 && <span className={styles.tabCount}>{libraryUpdates.reduce((acc, u) => acc + u.unread_count, 0)}</span>}
                   </button>
                   {readingTab === 'new' && (
