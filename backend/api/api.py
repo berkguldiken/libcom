@@ -737,16 +737,27 @@ def get_library_updates(request, limit: int = 20, refresh: bool = False):
     Returns manga from user's library (status='reading') with chapters
     newer than their last read chapter.
     
-    If refresh=True, scrapes fresh chapter data from sources first.
+    If refresh=True, scrapes fresh chapter data from sources first (bypasses cache).
+    Results are cached for 30 minutes per user.
     """
     if not request.user.is_authenticated:
         return []
     
+    from django.core.cache import cache
     from .models import LibraryManga, Chapter, History
     from .services import sync_manga_details
     from .scrapers import get_scraper
     import re
     import concurrent.futures
+    
+    # Cache key per user
+    cache_key = f"library_updates_{request.user.id}"
+    
+    # Check cache first (unless refresh requested)
+    if not refresh:
+        cached_result = cache.get(cache_key)
+        if cached_result is not None:
+            return cached_result[:limit]
     
     # Get all library entries with 'reading' status
     library_entries = LibraryManga.objects.filter(
@@ -800,46 +811,58 @@ def get_library_updates(request, limit: int = 20, refresh: bool = False):
             manga=entry.manga
         ).select_related('chapter').order_by('-chapter__number_value').first()
         
-        if last_read:
-            last_read_value = last_read.chapter.number_value
-            # Find unread chapters (higher number than last read)
-            unread_chapters = Chapter.objects.filter(
-                manga=entry.manga,
-                number_value__gt=last_read_value
-            ).order_by('-number_value')[:5]  # Latest 5 unread
-        else:
-            # Never read - show latest 3 chapters
-            unread_chapters = entry.manga.chapters.order_by('-number_value')[:3]
+        # Skip manga that have never been read - they shouldn't show in "new" section
+        if not last_read:
+            continue
         
-        if unread_chapters.exists():
-            updates.append({
-                'manga': {
-                    'id': entry.manga.id,
-                    'title': entry.manga.title,
-                    'cover_image': entry.manga.cover_image,
-                    'url': entry.manga.url,
-                    'source': {
-                        'id': entry.manga.source.id,
-                        'name': entry.manga.source.name,
-                        'base_url': entry.manga.source.base_url,
-                        'is_active': entry.manga.source.is_active
-                    }
-                },
-                'unread_chapters': [
-                    {
-                        'id': ch.id,
-                        'number': ch.number,
-                        'title': ch.title,
-                        'url': ch.url,
-                        'published_at': ch.published_at.isoformat() if ch.published_at else None
-                    }
-                    for ch in unread_chapters
-                ],
-                'unread_count': unread_chapters.count()
-            })
+        last_read_value = last_read.chapter.number_value
+        
+        # Count ALL unread chapters for the badge
+        total_unread_count = Chapter.objects.filter(
+            manga=entry.manga,
+            number_value__gt=last_read_value
+        ).count()
+        
+        if total_unread_count == 0:
+            continue
+        
+        # Get latest 5 unread chapters for display
+        unread_chapters = Chapter.objects.filter(
+            manga=entry.manga,
+            number_value__gt=last_read_value
+        ).order_by('-number_value')[:5]
+        
+        updates.append({
+            'manga': {
+                'id': entry.manga.id,
+                'title': entry.manga.title,
+                'cover_image': entry.manga.cover_image,
+                'url': entry.manga.url,
+                'source': {
+                    'id': entry.manga.source.id,
+                    'name': entry.manga.source.name,
+                    'base_url': entry.manga.source.base_url,
+                    'is_active': entry.manga.source.is_active
+                }
+            },
+            'unread_chapters': [
+                {
+                    'id': ch.id,
+                    'number': ch.number,
+                    'title': ch.title,
+                    'url': ch.url,
+                    'published_at': ch.published_at.isoformat() if ch.published_at else None
+                }
+                for ch in unread_chapters
+            ],
+            'unread_count': total_unread_count  # Use total count, not sliced count
+        })
     
     # Sort by manga with most recent unread chapters first
     updates.sort(key=lambda x: x['unread_chapters'][0]['id'] if x['unread_chapters'] else 0, reverse=True)
+    
+    # Cache results for 30 minutes
+    cache.set(cache_key, updates, timeout=1800)
     
     return updates[:limit]
 

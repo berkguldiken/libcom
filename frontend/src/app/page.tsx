@@ -40,9 +40,9 @@ export default function Home() {
     loadLatestUpdates();
     fetchHistory().then(setHistory).catch(console.error);
 
-    // Fetch library updates with refresh (scrapes fresh chapters in background)
+    // Fetch library updates from cache (fast)
     setLibraryLoading(true);
-    fetchLibraryUpdates(20, true)
+    fetchLibraryUpdates(20, false)
       .then(setLibraryUpdates)
       .catch(console.error)
       .finally(() => setLibraryLoading(false));
@@ -52,6 +52,19 @@ export default function Home() {
       .then(setAvailableSources)
       .catch(console.error);
   }, []);
+
+  // Manual refresh for library updates (scrapes fresh chapters)
+  const refreshLibraryUpdates = async () => {
+    setLibraryLoading(true);
+    try {
+      const updates = await fetchLibraryUpdates(20, true);
+      setLibraryUpdates(updates);
+    } catch (err) {
+      console.error('Failed to refresh library updates:', err);
+    } finally {
+      setLibraryLoading(false);
+    }
+  };
 
   const loadMoreUpdates = useCallback(async () => {
     if (loading || !hasMore) return;
@@ -162,6 +175,16 @@ export default function Home() {
                     🆕 New From Library
                     {libraryUpdates.length > 0 && <span className={styles.tabCount}>{libraryUpdates.reduce((acc, u) => acc + u.unread_count, 0)}</span>}
                   </button>
+                  {readingTab === 'new' && (
+                    <button
+                      className={styles.refreshBtn}
+                      onClick={refreshLibraryUpdates}
+                      disabled={libraryLoading}
+                      title="Check for new chapters"
+                    >
+                      {libraryLoading ? '⏳' : '🔄'}
+                    </button>
+                  )}
                 </div>
               </div>
 

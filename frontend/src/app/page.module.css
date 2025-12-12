@@ -437,12 +437,8 @@
   gap: 0.5rem;
   margin-top: 0.75rem;
   /* Limit height and add scroll for many chapters */
-  max-height: 120px;
-  overflow-y: auto;
-  overflow-x: hidden;
-  /* Custom scrollbar for chapter list */
-  scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
+  /* Removed scrollbar - just show limited chapters with overflow hidden */
+  overflow: hidden;
 }
 
 .chapterRow {
@@ -643,6 +639,33 @@
 .readingTab.active .tabCount {
   background: white;
   color: var(--gradient-cyan);
+}
+
+/* Refresh Button */
+.refreshBtn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  background: rgba(255, 255, 255, 0.05);
+  border: 2px solid rgba(255, 255, 255, 0.1);
+  border-radius: var(--radius-md);
+  color: var(--text-secondary);
+  font-size: 1.1rem;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.refreshBtn:hover:not(:disabled) {
+  background: rgba(77, 168, 255, 0.15);
+  border-color: var(--gradient-cyan);
+  color: var(--text-primary);
+}
+
+.refreshBtn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
 /* New Badge on Library Update Cards */
