@@ -42,6 +42,7 @@ export default function MangaView() {
     const [libraryStatus, setLibraryStatus] = useState<string>('');
     const [readChapterIds, setReadChapterIds] = useState<Set<number>>(new Set());
     const [sourceBadgeStates, setSourceBadgeStates] = useState<SourceBadgeState[]>([]);
+    const [latestReadChapter, setLatestReadChapter] = useState<Chapter | null>(null);
 
     const fetchingUrlRef = useRef<string | null>(null);
 
@@ -74,6 +75,15 @@ export default function MangaView() {
                 // Set ALL read chapter IDs for this manga
                 const readIds = new Set<number>(history.map((h: any) => h.chapter.id as number));
                 setReadChapterIds(readIds);
+
+                // Find the latest read chapter for "Continue Reading" button
+                if (history.length > 0) {
+                    const latestHistory = history[0]; // History is ordered by last_read_at desc
+                    const continueChapter = importedManga.chapters.find(
+                        (ch: Chapter) => ch.id === latestHistory.chapter.id
+                    );
+                    setLatestReadChapter(continueChapter || null);
+                }
 
                 setLoading(false); // Show content with read indicators
 
@@ -347,6 +357,36 @@ export default function MangaView() {
                                     <div className={styles.metadataItem}>
                                         <span className={styles.metadataLabel}>Chapters</span>
                                         <span className={styles.metadataValue}>{manga.chapters.length}</span>
+
+                                        {/* Reading Quick Actions */}
+                                        <div className={styles.quickActions}>
+                                            {latestReadChapter && (
+                                                <Link
+                                                    href={`/reader?source=${source}&chapter_id=${latestReadChapter.id}&manga_id=${manga.id}&url=${encodeURIComponent(latestReadChapter.url)}`}
+                                                    className={styles.continueReadingButton}
+                                                >
+                                                    Continue Reading from Ch. {latestReadChapter.number}
+                                                </Link>
+                                            )}
+                                            <div className={styles.firstLastButtons}>
+                                                {manga.chapters.length > 0 && (
+                                                    <>
+                                                        <Link
+                                                            href={`/reader?source=${source}&chapter_id=${manga.chapters[manga.chapters.length - 1].id}&manga_id=${manga.id}&url=${encodeURIComponent(manga.chapters[manga.chapters.length - 1].url)}`}
+                                                            className={styles.chapterActionBtn}
+                                                        >
+                                                            Read First Ch.
+                                                        </Link>
+                                                        <Link
+                                                            href={`/reader?source=${source}&chapter_id=${manga.chapters[0].id}&manga_id=${manga.id}&url=${encodeURIComponent(manga.chapters[0].url)}`}
+                                                            className={styles.chapterActionBtn}
+                                                        >
+                                                            Read Last Ch. ({manga.chapters[0].number})
+                                                        </Link>
+                                                    </>
+                                                )}
+                                            </div>
+                                        </div>
                                     </div>
                                 </div>
                             </div>
@@ -387,6 +427,7 @@ export default function MangaView() {
                                     </div>
                                 </div>
                             </div>
+
 
                             <p className={styles.description}>{manga.description || 'No description available.'}</p>
                         </div>

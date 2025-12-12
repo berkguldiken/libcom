@@ -220,6 +220,32 @@ export default function Reader() {
         return () => window.removeEventListener('scroll', handleScroll);
     }, [images]);
 
+    // Preload next chapter images after current chapter loads
+    useEffect(() => {
+        if (images.length === 0 || !nextChapter || !source) return;
+
+        // Wait for current images to start loading, then preload next chapter
+        const preloadTimer = setTimeout(async () => {
+            try {
+                const { fetchChapterImages } = await import('@/lib/api');
+                const nextImages = await fetchChapterImages(source, nextChapter.url);
+
+                // Preload images into browser cache
+                nextImages.forEach((imgUrl: string) => {
+                    const img = new Image();
+                    img.src = getProxyImageUrl(imgUrl, source);
+                });
+
+                console.log(`📦 Preloaded ${nextImages.length} images for next chapter (Ch. ${nextChapter.number})`);
+            } catch (e) {
+                // Silent fail - preloading is best-effort
+                console.log('Preload skipped:', e);
+            }
+        }, 2000); // Start preloading 2s after current chapter loads
+
+        return () => clearTimeout(preloadTimer);
+    }, [images, nextChapter, source]);
+
     if (loading) {
         return (
             <div className={styles.loading}>

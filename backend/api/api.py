@@ -730,6 +730,120 @@ def get_library(request):
     
     return result
 
+@api.get("/library/updates", auth=optional_jwt_auth)
+def get_library_updates(request, limit: int = 20, refresh: bool = False):
+    """
+    Get new/unread chapters from library manga.
+    Returns manga from user's library (status='reading') with chapters
+    newer than their last read chapter.
+    
+    If refresh=True, scrapes fresh chapter data from sources first.
+    """
+    if not request.user.is_authenticated:
+        return []
+    
+    from .models import LibraryManga, Chapter, History
+    from .services import sync_manga_details
+    from .scrapers import get_scraper
+    import re
+    import concurrent.futures
+    
+    # Get all library entries with 'reading' status
+    library_entries = LibraryManga.objects.filter(
+        user=request.user, 
+        status='reading'
+    ).select_related('manga', 'manga__source')
+    
+    # If refresh requested, scrape fresh chapters for each manga in parallel
+    if refresh and library_entries.exists():
+        def refresh_manga(entry):
+            """Refresh a single manga's chapter list."""
+            try:
+                manga = entry.manga
+                sync_manga_details(
+                    manga.source.name,
+                    manga.url,
+                    manga.external_id
+                )
+                return True
+            except Exception as e:
+                print(f"Failed to refresh {entry.manga.title}: {e}")
+                return False
+        
+        # Parallel refresh with timeout
+        with concurrent.futures.ThreadPoolExecutor(max_workers=5) as executor:
+            futures = [executor.submit(refresh_manga, entry) for entry in library_entries]
+            # Wait up to 15 seconds for all to complete
+            concurrent.futures.wait(futures, timeout=15, return_when=concurrent.futures.ALL_COMPLETED)
+        
+        # Re-fetch library entries to get updated manga data
+        library_entries = LibraryManga.objects.filter(
+            user=request.user, 
+            status='reading'
+        ).select_related('manga', 'manga__source')
+    
+    def get_numeric_value(number_str):
+        """Extract numeric value from chapter number string."""
+        try:
+            match = re.match(r'^([0-9.]+)', str(number_str))
+            if match:
+                return float(match.group(1))
+            return 0.0
+        except (ValueError, AttributeError):
+            return 0.0
+    
+    updates = []
+    for entry in library_entries:
+        # Get user's latest read chapter for this manga
+        last_read = History.objects.filter(
+            user=request.user,
+            manga=entry.manga
+        ).select_related('chapter').order_by('-chapter__number_value').first()
+        
+        if last_read:
+            last_read_value = last_read.chapter.number_value
+            # Find unread chapters (higher number than last read)
+            unread_chapters = Chapter.objects.filter(
+                manga=entry.manga,
+                number_value__gt=last_read_value
+            ).order_by('-number_value')[:5]  # Latest 5 unread
+        else:
+            # Never read - show latest 3 chapters
+            unread_chapters = entry.manga.chapters.order_by('-number_value')[:3]
+        
+        if unread_chapters.exists():
+            updates.append({
+                'manga': {
+                    'id': entry.manga.id,
+                    'title': entry.manga.title,
+                    'cover_image': entry.manga.cover_image,
+                    'url': entry.manga.url,
+                    'source': {
+                        'id': entry.manga.source.id,
+                        'name': entry.manga.source.name,
+                        'base_url': entry.manga.source.base_url,
+                        'is_active': entry.manga.source.is_active
+                    }
+                },
+                'unread_chapters': [
+                    {
+                        'id': ch.id,
+                        'number': ch.number,
+                        'title': ch.title,
+                        'url': ch.url,
+                        'published_at': ch.published_at.isoformat() if ch.published_at else None
+                    }
+                    for ch in unread_chapters
+                ],
+                'unread_count': unread_chapters.count()
+            })
+    
+    # Sort by manga with most recent unread chapters first
+    updates.sort(key=lambda x: x['unread_chapters'][0]['id'] if x['unread_chapters'] else 0, reverse=True)
+    
+    return updates[:limit]
+
+
 @api.delete("/library/{manga_id}", auth=jwt_auth, response={200: Schema, 401: Schema, 404: Schema})
 def remove_from_library(request, manga_id: int):
     if not request.user.is_authenticated:

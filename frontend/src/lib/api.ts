@@ -341,6 +341,42 @@ export async function fetchLibrary() {
     return res.json();
 }
 
+// Library Updates - New chapters from followed manga
+export interface LibraryUpdateChapter {
+    id: number;
+    number: string;
+    title: string | null;
+    url: string;
+    published_at: string | null;
+}
+
+export interface LibraryUpdate {
+    manga: {
+        id: number;
+        title: string;
+        cover_image: string | null;
+        url: string;
+        source: {
+            id: number;
+            name: string;
+            base_url: string;
+            is_active: boolean;
+        };
+    };
+    unread_chapters: LibraryUpdateChapter[];
+    unread_count: number;
+}
+
+export async function fetchLibraryUpdates(limit: number = 20, refresh: boolean = false): Promise<LibraryUpdate[]> {
+    const params = new URLSearchParams();
+    params.append('limit', limit.toString());
+    if (refresh) params.append('refresh', 'true');
+
+    const res = await apiFetch(`${API_BASE}/library/updates?${params.toString()}`);
+    if (!res.ok) return [];
+    return res.json();
+}
+
 export async function updateLibraryStatus(mangaId: number, status: string) {
     const res = await apiFetch(`${API_BASE}/library`, {
         method: 'POST',

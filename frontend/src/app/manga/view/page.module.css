@@ -294,6 +294,76 @@
     margin-top: 1rem;
 }
 
+/* Quick Actions - Reading buttons */
+.quickActions {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    margin-top: 1rem;
+}
+
+/* Continue Reading Button */
+.continueReadingButton {
+    display: block;
+    width: 100%;
+    padding: 0.75rem 1rem;
+    background: linear-gradient(135deg, rgba(77, 168, 255, 0.25) 0%, rgba(147, 120, 255, 0.25) 100%);
+    border: 2px solid rgba(77, 168, 255, 0.5);
+    border-radius: var(--radius-md);
+    color: var(--text-primary);
+    text-decoration: none;
+    font-size: 0.9rem;
+    font-weight: 600;
+    text-align: center;
+    transition: all var(--transition-fast);
+    cursor: pointer;
+}
+
+.continueReadingButton:hover {
+    background: linear-gradient(135deg, rgba(77, 168, 255, 0.35) 0%, rgba(147, 120, 255, 0.35) 100%);
+    border-color: var(--gradient-cyan);
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(77, 168, 255, 0.3);
+}
+
+/* First/Last Chapter Buttons */
+.firstLastButtons {
+    display: flex;
+    gap: 0.5rem;
+}
+
+.chapterActionBtn {
+    flex: 1;
+    padding: 0.6rem 0.75rem;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: var(--radius-md);
+    color: var(--text-secondary);
+    text-decoration: none;
+    font-size: 0.8rem;
+    font-weight: 600;
+    text-align: center;
+    transition: all var(--transition-fast);
+}
+
+.chapterActionBtn:hover {
+    background: rgba(255, 255, 255, 0.1);
+    border-color: rgba(77, 168, 255, 0.4);
+    color: var(--text-primary);
+}
+
+@media (max-width: 768px) {
+    .continueReadingButton {
+        padding: 0.65rem 0.75rem;
+        font-size: 0.85rem;
+    }
+
+    .chapterActionBtn {
+        padding: 0.5rem 0.5rem;
+        font-size: 0.75rem;
+    }
+}
+
 .chapters {
     background: rgba(255, 255, 255, 0.05);
     border-radius: var(--radius-lg);

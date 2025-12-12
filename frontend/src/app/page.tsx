@@ -7,7 +7,7 @@ import Hero from '@/components/Hero';
 import MangaCard from '@/components/MangaCard';
 import BackgroundEffects from '@/components/BackgroundEffects';
 import LoadingSpinner from '@/components/LoadingSpinner';
-import { fetchMangas, fetchLatestUpdates, fetchHistory, deleteHistory, fetchSources, getProxyImageUrl } from '@/lib/api';
+import { fetchMangas, fetchLatestUpdates, fetchHistory, deleteHistory, fetchSources, getProxyImageUrl, fetchLibraryUpdates, LibraryUpdate } from '@/lib/api';
 import { Manga, LatestUpdate, HistoryEntry } from '@/types';
 import { useSettings } from '@/contexts/SettingsContext';
 import { formatRelativeTime } from '@/lib/timeUtils';
@@ -29,6 +29,9 @@ export default function Home() {
   const MAX_HOMEPAGE_HISTORY = 5;
   const [selectedSource, setSelectedSource] = useState<string>('all');
   const [availableSources, setAvailableSources] = useState<Array<{ id: string, name: string }>>([]);
+  const [libraryUpdates, setLibraryUpdates] = useState<LibraryUpdate[]>([]);
+  const [libraryLoading, setLibraryLoading] = useState(true);
+  const [readingTab, setReadingTab] = useState<'continue' | 'new'>('continue');
   const { uiSize } = useSettings();
   const router = useRouter();
 
@@ -36,6 +39,14 @@ export default function Home() {
     fetchMangas().then(setMangas).catch(console.error);
     loadLatestUpdates();
     fetchHistory().then(setHistory).catch(console.error);
+
+    // Fetch library updates with refresh (scrapes fresh chapters in background)
+    setLibraryLoading(true);
+    fetchLibraryUpdates(20, true)
+      .then(setLibraryUpdates)
+      .catch(console.error)
+      .finally(() => setLibraryLoading(false));
+
     // Fetch available sources
     fetchSources()
       .then(setAvailableSources)
@@ -132,56 +143,138 @@ export default function Home() {
       <div className={styles.rowsContainer} data-ui-size={uiSize}>
         <div className={styles.contentWrapper}>
           <BackgroundEffects />
-          {/* Continue Reading Section */}
-          {history.length > 0 && (
+          {/* Reading Section - Tabbed */}
+          {(history.length > 0 || libraryUpdates.length > 0) && (
             <section className={styles.row}>
               <div className={styles.sectionHeader}>
-                <h2 className={styles.rowTitle}>📖 Continue Reading</h2>
-              </div>
-              <div className={styles.updatesGrid}>
-                {history.slice(0, MAX_HOMEPAGE_HISTORY).map((entry) => (
-                  <Link
-                    key={entry.id}
-                    href={`/manga/view?source=${entry.manga.source.name}&url=${encodeURIComponent(entry.manga.url)}&scroll_to_chapter=${entry.chapter.id}`}
-                    className={styles.updateCard}
+                <div className={styles.readingTabs}>
+                  <button
+                    className={`${styles.readingTab} ${readingTab === 'continue' ? styles.active : ''}`}
+                    onClick={() => setReadingTab('continue')}
                   >
-                    <button
-                      className={styles.deleteBtn}
-                      onClick={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        openDeleteConfirmation(entry.id);
-                      }}
-                      aria-label="Delete from history"
-                    >
-                      ✕
-                    </button>
-                    <img
-                      src={entry.manga.cover_image ? getProxyImageUrl(entry.manga.cover_image, entry.manga.source.name) : 'https://via.placeholder.com/300x450'}
-                      alt={entry.manga.title}
-                      className={styles.updateImage}
-                    />
-                    <div className={styles.updateInfo}>
-                      <div className={styles.updateMeta}>
-                        <span className={`${styles.updateBadge} ${styles[`source-${entry.manga.source.name}`]}`}>
-                          {getSourceAlias(entry.manga.source.name).toUpperCase()}
-                        </span>
-                        <span className={styles.updateChapter}>Ch. {entry.chapter.number}</span>
-                      </div>
-                      <h3 className={styles.updateTitle} title={entry.manga.title}>{entry.manga.title}</h3>
-                    </div>
-                  </Link>
-                ))}
-                {history.length > MAX_HOMEPAGE_HISTORY && (
-                  <Link href="/history" className={styles.viewAllCard}>
-                    <div className={styles.viewAllContent}>
-                      <span className={styles.viewAllIcon}>→</span>
-                      <span className={styles.viewAllText}>View All History</span>
-                      <span className={styles.viewAllCount}>{history.length} items</span>
-                    </div>
-                  </Link>
-                )}
+                    📖 Continue Reading
+                    {history.length > 0 && <span className={styles.tabCount}>{history.length}</span>}
+                  </button>
+                  <button
+                    className={`${styles.readingTab} ${readingTab === 'new' ? styles.active : ''}`}
+                    onClick={() => setReadingTab('new')}
+                  >
+                    🆕 New From Library
+                    {libraryUpdates.length > 0 && <span className={styles.tabCount}>{libraryUpdates.reduce((acc, u) => acc + u.unread_count, 0)}</span>}
+                  </button>
+                </div>
               </div>
+
+              {/* Continue Reading Tab Content */}
+              {readingTab === 'continue' && history.length > 0 && (
+                <div className={styles.updatesGrid}>
+                  {history.slice(0, MAX_HOMEPAGE_HISTORY).map((entry) => (
+                    <Link
+                      key={entry.id}
+                      href={`/manga/view?source=${entry.manga.source.name}&url=${encodeURIComponent(entry.manga.url)}&scroll_to_chapter=${entry.chapter.id}`}
+                      className={styles.updateCard}
+                    >
+                      <button
+                        className={styles.deleteBtn}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          openDeleteConfirmation(entry.id);
+                        }}
+                        aria-label="Delete from history"
+                      >
+                        ✕
+                      </button>
+                      <img
+                        src={entry.manga.cover_image ? getProxyImageUrl(entry.manga.cover_image, entry.manga.source.name) : 'https://via.placeholder.com/300x450'}
+                        alt={entry.manga.title}
+                        className={styles.updateImage}
+                      />
+                      <div className={styles.updateInfo}>
+                        <div className={styles.updateMeta}>
+                          <span className={`${styles.updateBadge} ${styles[`source-${entry.manga.source.name}`]}`}>
+                            {getSourceAlias(entry.manga.source.name).toUpperCase()}
+                          </span>
+                          <span className={styles.updateChapter}>Ch. {entry.chapter.number}</span>
+                        </div>
+                        <h3 className={styles.updateTitle} title={entry.manga.title}>{entry.manga.title}</h3>
+                      </div>
+                    </Link>
+                  ))}
+                  {history.length > MAX_HOMEPAGE_HISTORY && (
+                    <Link href="/history" className={styles.viewAllCard}>
+                      <div className={styles.viewAllContent}>
+                        <span className={styles.viewAllIcon}>→</span>
+                        <span className={styles.viewAllText}>View All History</span>
+                        <span className={styles.viewAllCount}>{history.length} items</span>
+                      </div>
+                    </Link>
+                  )}
+                </div>
+              )}
+
+              {/* New From Library Tab Content */}
+              {readingTab === 'new' && !libraryLoading && libraryUpdates.length > 0 && (
+                <div className={styles.updatesGrid}>
+                  {libraryUpdates.slice(0, MAX_HOMEPAGE_HISTORY).map((update) => (
+                    <Link
+                      key={update.manga.id}
+                      href={`/manga/view?source=${update.manga.source.name}&url=${encodeURIComponent(update.manga.url)}`}
+                      className={styles.updateCard}
+                    >
+                      <div className={styles.newBadge}>{update.unread_count} NEW</div>
+                      <img
+                        src={update.manga.cover_image ? getProxyImageUrl(update.manga.cover_image, update.manga.source.name) : 'https://via.placeholder.com/300x450'}
+                        alt={update.manga.title}
+                        className={styles.updateImage}
+                      />
+                      <div className={styles.updateInfo}>
+                        <h3 className={styles.updateTitle} title={update.manga.title}>{update.manga.title}</h3>
+                        <div className={styles.chapterList}>
+                          {update.unread_chapters.slice(0, 3).map((ch) => (
+                            <div key={ch.id} className={styles.chapterRow}>
+                              <span className={styles.updateChapter}>Ch. {ch.number}</span>
+                              <span className={`${styles.updateBadge} ${styles[`source-${update.manga.source.name}`]}`}>
+                                {getSourceAlias(update.manga.source.name).toUpperCase()}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    </Link>
+                  ))}
+                  {libraryUpdates.length > MAX_HOMEPAGE_HISTORY && (
+                    <Link href="/library" className={styles.viewAllCard}>
+                      <div className={styles.viewAllContent}>
+                        <span className={styles.viewAllIcon}>→</span>
+                        <span className={styles.viewAllText}>View Library</span>
+                        <span className={styles.viewAllCount}>{libraryUpdates.length} manga</span>
+                      </div>
+                    </Link>
+                  )}
+                </div>
+              )}
+
+              {/* Loading state for New From Library */}
+              {readingTab === 'new' && libraryLoading && (
+                <div className={styles.emptyState}>
+                  <LoadingSpinner text="Checking for new chapters..." />
+                </div>
+              )}
+
+              {/* Empty state for New From Library */}
+              {readingTab === 'new' && !libraryLoading && libraryUpdates.length === 0 && (
+                <div className={styles.emptyState}>
+                  <p>No new chapters from your library. Add manga with &quot;Reading&quot; status to see updates here.</p>
+                </div>
+              )}
+
+              {/* Empty state for Continue Reading */}
+              {readingTab === 'continue' && history.length === 0 && (
+                <div className={styles.emptyState}>
+                  <p>No reading history yet. Start reading to see your progress here!</p>
+                </div>
+              )}
             </section>
           )}
 
