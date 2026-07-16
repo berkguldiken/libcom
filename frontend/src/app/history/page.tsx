@@ -6,6 +6,7 @@ import Navbar from '@/components/Navbar';
 import { fetchHistory, deleteHistory, getProxyImageUrl } from '@/lib/api';
 import { HistoryEntry } from '@/types';
 import { useSettings } from '@/contexts/SettingsContext';
+import { getSourceKey } from '@/lib/sourceUtils';
 import styles from './page.module.css';
 
 export default function HistoryPage() {
@@ -131,7 +132,7 @@ export default function HistoryPage() {
                                             return (
                                                 <Link
                                                     key={entry.id}
-                                                    href={`/manga/view?source=${sourceName}&url=${encodeURIComponent(entry.manga.url)}&scroll_to_chapter=${entry.chapter.id}`}
+                                                    href={`/manga/view?source=${getSourceKey(sourceName)}&url=${encodeURIComponent(entry.manga.url)}&scroll_to_chapter=${entry.chapter.id}`}
                                                     className={styles.updateCard}
                                                 >
                                                     <button

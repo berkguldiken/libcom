@@ -3,7 +3,7 @@ from typing import List, Optional
 from django.shortcuts import get_object_or_404
 from .models import Manga, Source, Chapter, UserProfile
 from .schemas import MangaSchema, MangaDetailSchema, SourceSchema, SourceCreateSchema, HistorySchema, HistoryCreateSchema, LibraryMangaSchema, LibraryUpdateSchema, UserSettingsSchema, UserSettingsUpdateSchema, LinkedSourceSchema, MangaLinkCreateSchema, CanonicalMangaSchema
-from .services import search_remote_manga, sync_manga_details
+from .services import search_remote_manga, sync_manga_details, get_source_record
 from .scrapers import get_scraper, SCRAPERS
 from django.http import StreamingHttpResponse, JsonResponse
 import requests
@@ -211,10 +211,9 @@ def search_manga(request, q: str, source: str = None, limit: int = 20):
                 
                 # Get or create source
                 scraper = get_scraper(src_name)
-                source_obj, _ = Source.objects.get_or_create(
-                    name=src_name, 
-                    defaults={'base_url': scraper.base_url if scraper else 'https://example.com'}
-                )
+                source_obj = get_source_record(src_name)
+                if not source_obj:
+                    continue
                 
                 for item in remote_results:
                     # Extract external_id
@@ -283,10 +282,9 @@ def search_manga_stream(request, q: str):
             
             # Get or create source
             scraper = get_scraper(src_name)
-            source_obj, _ = Source.objects.get_or_create(
-                name=src_name, 
-                defaults={'base_url': scraper.base_url if scraper else 'https://example.com'}
-            )
+            source_obj = get_source_record(src_name)
+            if not source_obj:
+                return (src_name, [])
             
             saved_manga = []
             for item in remote_results:
@@ -447,8 +445,8 @@ def get_latest_updates(request, source: str = None, offset: int = 0, limit: int 
     # Auto-save discovered manga to DB (Organic Catalog Building)
     from django.utils import timezone
     
-    # Pre-fetch active sources to minimize DB hits
-    active_sources = {s.name: s for s in Source.objects.filter(name__in=sources_to_check)}
+    # Resolve source records through the same registry used by imports.
+    active_sources = {}
     
     for item in raw_results:
         try:
@@ -456,12 +454,7 @@ def get_latest_updates(request, source: str = None, offset: int = 0, limit: int 
             
             # Get or create source object
             if source_name not in active_sources:
-                scraper = get_scraper(source_name)
-                if scraper:
-                     active_sources[source_name], _ = Source.objects.get_or_create(
-                         name=source_name, 
-                         defaults={'base_url': scraper.base_url}
-                     )
+                active_sources[source_name] = get_source_record(source_name)
             
             source_obj = active_sources.get(source_name)
             if not source_obj:
@@ -599,6 +592,8 @@ def update_history(request, payload: HistoryCreateSchema):
             'page': payload.page,
         }
     )
+    from django.core.cache import cache
+    cache.delete(f"library_updates_v2_{request.user.id}")
     return 200, {"message": "History updated"}
 
 @api.get("/history", auth=optional_jwt_auth, response=List[HistorySchema])
@@ -607,18 +602,17 @@ def get_history(request, limit: int = 10, offset: int = 0):
         return []
 
     from .models import History
-    
-    # 1. Get the latest history entry ID for each manga
-    # Postgres distinct() requires the field to be the first in order_by
-    latest_ids = History.objects.filter(user=request.user)\
-        .order_by('manga', '-last_read_at')\
-        .distinct('manga')\
-        .values_list('id', flat=True)
+    from django.db.models import OuterRef, Subquery
 
-    # 2. Fetch those specific entries, ordered by when they were last read
-    qs = History.objects.filter(id__in=latest_ids)\
-        .select_related('manga', 'manga__source', 'chapter')\
-        .order_by('-last_read_at')[offset:offset+limit]
+    latest_for_manga = History.objects.filter(
+        user=request.user,
+        manga_id=OuterRef('manga_id'),
+    ).order_by('-last_read_at', '-id')
+    qs = History.objects.filter(
+        user=request.user,
+        id=Subquery(latest_for_manga.values('id')[:1]),
+    ).select_related('manga', 'manga__source', 'chapter')\
+        .order_by('-last_read_at', '-id')[offset:offset+limit]
     return qs
 
 @api.get("/history/manga/{manga_id}", auth=optional_jwt_auth, response=List[HistorySchema])
@@ -636,7 +630,7 @@ def get_manga_history(request, manga_id: int):
     # Get all history entries for this manga, ordered by chapter
     qs = History.objects.filter(user=request.user, manga_id=manga_id)\
         .select_related('manga', 'manga__source', 'chapter')\
-        .order_by('-last_read_at')
+        .order_by('-last_read_at', '-id')
     return qs
 
 @api.post("/library", auth=jwt_auth, response={200: Schema, 401: Schema, 404: Schema})
@@ -660,6 +654,8 @@ def update_library(request, payload: LibraryUpdateSchema):
         manga=manga,
         defaults={'status': payload.status}
     )
+    from django.core.cache import cache
+    cache.delete(f"library_updates_v2_{request.user.id}")
     logger.warning(f"✅ Library updated for user {request.user.username}")
     return 200, {"message": "Library updated"}
 
@@ -668,56 +664,17 @@ def get_library(request):
     if not request.user.is_authenticated:
         return []
 
-    from .models import LibraryManga, Chapter, History
+    from .models import LibraryManga
+    from .reading_services import get_unread_chapters
     
     library_entries = LibraryManga.objects.filter(user=request.user).select_related('manga', 'manga__source').order_by('-created_at')
     
     result = []
     for entry in library_entries:
-        # Get all chapters for this manga and sort numerically in Python
-        chapters = list(Chapter.objects.filter(manga=entry.manga))
-        
-        # Sort chapters numerically by extracting numeric value from chapter number
-        def get_numeric_value(chapter):
-            try:
-                # Extract leading numeric part (handles "12", "12.5", "12.5S2" etc.)
-                import re
-                match = re.match(r'^([0-9.]+)', chapter.number)
-                if match:
-                    return float(match.group(1))
-                else:
-                    # Non-numeric chapters sort at the end
-                    return 9999.0
-            except (ValueError, AttributeError):
-                return 9999.0
-        
-        chapters.sort(key=get_numeric_value)
-        total_chapters = len(chapters)
-        
-        # Find last read chapter from history
-        last_history = History.objects.filter(
-            user=request.user,
-            manga=entry.manga
-        ).select_related('chapter').order_by('-last_read_at').first()
-        
-        unread_count = None
-        if last_history and total_chapters > 0:
-            # Find the index of the last read chapter
-            try:
-                last_read_index = next(
-                    i for i, ch in enumerate(chapters) 
-                    if ch.id == last_history.chapter_id
-                )
-                # Unread = total - (index + 1)
-                unread_count = total_chapters - (last_read_index + 1)
-            except StopIteration:
-                # Chapter not found in list, assume all unread
-                unread_count = total_chapters
-        elif total_chapters > 0:
-            # No history, all chapters are unread
-            unread_count = total_chapters
-        
-        # Convert to dict and add our calculated fields
+        _, unread_chapters = get_unread_chapters(request.user, entry.manga)
+        total_chapters = entry.manga.chapters.count()
+        unread_count = unread_chapters.count() if total_chapters else None
+
         entry_dict = {
             'id': entry.id,
             'manga': entry.manga,
@@ -744,14 +701,13 @@ def get_library_updates(request, limit: int = 20, refresh: bool = False):
         return []
     
     from django.core.cache import cache
-    from .models import LibraryManga, Chapter, History
+    from .models import LibraryManga
     from .services import sync_manga_details
-    from .scrapers import get_scraper
-    import re
+    from .reading_services import get_library_updates as build_library_updates
     import concurrent.futures
     
     # Cache key per user
-    cache_key = f"library_updates_{request.user.id}"
+    cache_key = f"library_updates_v2_{request.user.id}"
     
     # Check cache first (unless refresh requested)
     if not refresh:
@@ -793,73 +749,7 @@ def get_library_updates(request, limit: int = 20, refresh: bool = False):
             status='reading'
         ).select_related('manga', 'manga__source')
     
-    def get_numeric_value(number_str):
-        """Extract numeric value from chapter number string."""
-        try:
-            match = re.match(r'^([0-9.]+)', str(number_str))
-            if match:
-                return float(match.group(1))
-            return 0.0
-        except (ValueError, AttributeError):
-            return 0.0
-    
-    updates = []
-    for entry in library_entries:
-        # Get user's latest read chapter for this manga
-        last_read = History.objects.filter(
-            user=request.user,
-            manga=entry.manga
-        ).select_related('chapter').order_by('-chapter__number_value').first()
-        
-        # Skip manga that have never been read - they shouldn't show in "new" section
-        if not last_read:
-            continue
-        
-        last_read_value = last_read.chapter.number_value
-        
-        # Count ALL unread chapters for the badge
-        total_unread_count = Chapter.objects.filter(
-            manga=entry.manga,
-            number_value__gt=last_read_value
-        ).count()
-        
-        if total_unread_count == 0:
-            continue
-        
-        # Get latest 5 unread chapters for display
-        unread_chapters = Chapter.objects.filter(
-            manga=entry.manga,
-            number_value__gt=last_read_value
-        ).order_by('-number_value')[:5]
-        
-        updates.append({
-            'manga': {
-                'id': entry.manga.id,
-                'title': entry.manga.title,
-                'cover_image': entry.manga.cover_image,
-                'url': entry.manga.url,
-                'source': {
-                    'id': entry.manga.source.id,
-                    'name': entry.manga.source.name,
-                    'base_url': entry.manga.source.base_url,
-                    'is_active': entry.manga.source.is_active
-                }
-            },
-            'unread_chapters': [
-                {
-                    'id': ch.id,
-                    'number': ch.number,
-                    'title': ch.title,
-                    'url': ch.url,
-                    'published_at': ch.published_at.isoformat() if ch.published_at else None
-                }
-                for ch in unread_chapters
-            ],
-            'unread_count': total_unread_count  # Use total count, not sliced count
-        })
-    
-    # Sort by manga with most recent unread chapters first
-    updates.sort(key=lambda x: x['unread_chapters'][0]['id'] if x['unread_chapters'] else 0, reverse=True)
+    updates = build_library_updates(request.user)
     
     # Cache results for 30 minutes
     cache.set(cache_key, updates, timeout=1800)
@@ -876,6 +766,8 @@ def remove_from_library(request, manga_id: int):
     
     entry = get_object_or_404(LibraryManga, user=request.user, manga_id=manga_id)
     entry.delete()
+    from django.core.cache import cache
+    cache.delete(f"library_updates_v2_{request.user.id}")
     
     return 200, {"message": "Removed from library"}
 
@@ -888,6 +780,8 @@ def delete_history(request, history_id: int):
     
     entry = get_object_or_404(History, user=request.user, id=history_id)
     entry.delete()
+    from django.core.cache import cache
+    cache.delete(f"library_updates_v2_{request.user.id}")
     
     return 200, {"message": "History entry deleted"}
 

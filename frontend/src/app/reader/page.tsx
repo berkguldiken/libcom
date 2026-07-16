@@ -8,12 +8,13 @@ import type { Chapter, MangaDetail } from '@/types';
 import LoadingSpinner from '@/components/LoadingSpinner';
 import { useSettings } from '@/contexts/SettingsContext';
 import { getProxyImageUrl } from '@/lib/api';
+import { getSourceKey } from '@/lib/sourceUtils';
 
 export default function Reader() {
     const searchParams = useSearchParams();
     const router = useRouter();
 
-    const source = searchParams.get('source');
+    const source = getSourceKey(searchParams.get('source') || '');
     const chapterId = searchParams.get('chapter_id');
     const url = searchParams.get('url');
     const mangaId = searchParams.get('manga_id');

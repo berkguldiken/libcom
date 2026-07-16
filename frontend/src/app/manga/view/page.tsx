@@ -5,7 +5,7 @@ import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import Navbar from '@/components/Navbar';
 import { importManga, fetchLibrary, updateLibraryStatus, removeFromLibrary, fetchMangaHistory, linkMangaToSource, fetchLinkedSources, getProxyImageUrl } from '@/lib/api';
-import { getSourceAlias } from '@/lib/sourceUtils';
+import { getSourceAlias, getSourceKey } from '@/lib/sourceUtils';
 import { findPotentialMatches } from '@/lib/mangaMatching';
 import SourceBadgeWithSearch, { SourceBadgeState, SourceMatch } from '@/components/SourceBadgeWithSearch';
 import styles from './page.module.css';
@@ -33,7 +33,7 @@ interface MangaData {
 export default function MangaView() {
     const searchParams = useSearchParams();
     const router = useRouter();
-    const source = searchParams.get('source');
+    const source = getSourceKey(searchParams.get('source') || '');
     const url = searchParams.get('url');
 
     const [manga, setManga] = useState<MangaData | null>(null);

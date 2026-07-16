@@ -12,7 +12,7 @@ import { Manga, LatestUpdate, HistoryEntry } from '@/types';
 import { useSettings } from '@/contexts/SettingsContext';
 import { formatRelativeTime } from '@/lib/timeUtils';
 import { useRouter } from 'next/navigation';
-import { getSourceAlias } from '@/lib/sourceUtils';
+import { getSourceAlias, getSourceKey } from '@/lib/sourceUtils';
 import styles from './page.module.css';
 
 export default function Home() {
@@ -194,7 +194,7 @@ export default function Home() {
                   {history.slice(0, MAX_HOMEPAGE_HISTORY).map((entry) => (
                     <Link
                       key={entry.id}
-                      href={`/manga/view?source=${entry.manga.source.name}&url=${encodeURIComponent(entry.manga.url)}&scroll_to_chapter=${entry.chapter.id}`}
+                      href={`/manga/view?source=${getSourceKey(entry.manga.source.name)}&url=${encodeURIComponent(entry.manga.url)}&scroll_to_chapter=${entry.chapter.id}`}
                       className={styles.updateCard}
                     >
                       <button
@@ -242,7 +242,7 @@ export default function Home() {
                   {libraryUpdates.slice(0, MAX_HOMEPAGE_HISTORY).map((update) => (
                     <Link
                       key={update.manga.id}
-                      href={`/manga/view?source=${update.manga.source.name}&url=${encodeURIComponent(update.manga.url)}`}
+                      href={`/manga/view?source=${getSourceKey(update.manga.source.name)}&url=${encodeURIComponent(update.manga.url)}`}
                       className={styles.updateCard}
                     >
                       <div className={styles.newBadge}>{update.unread_count} NEW</div>
@@ -331,7 +331,7 @@ export default function Home() {
               ) : latestUpdates.length > 0 ? (
                 latestUpdates.map((update, idx) => {
                   const primaryUpdate = update.updates[0];
-                  const detailUrl = `/manga/view?source=${primaryUpdate.source}&url=${encodeURIComponent(primaryUpdate.url)}`;
+                  const detailUrl = `/manga/view?source=${getSourceKey(primaryUpdate.source)}&url=${encodeURIComponent(primaryUpdate.url)}`;
 
                   return (
                     <div
@@ -352,7 +352,7 @@ export default function Home() {
                           {update.updates.map((u, i) => (
                             <Link
                               key={i}
-                              href={`/manga/view?source=${u.source}&url=${encodeURIComponent(u.url)}`}
+                              href={`/manga/view?source=${getSourceKey(u.source)}&url=${encodeURIComponent(u.url)}`}
                               className={styles.chapterRow}
                               onClick={(e) => e.stopPropagation()}
                             >

@@ -4,12 +4,22 @@ from unittest.mock import Mock, patch
 from bs4 import BeautifulSoup
 
 from api.scrapers.asura import AsuraScraper
+from api.scrapers import get_scraper
 from api.scrapers.manhuaus import ManhuaUSScraper
 from api.scrapers.thunderscans import ThunderScansScraper
 from api.scrapers.vortexscans import VortexScansScraper
+from api.source_registry import normalize_source_name
 
 
 class ScraperContractTests(unittest.TestCase):
+    def test_source_names_share_one_canonical_key(self):
+        self.assertEqual(normalize_source_name("AsuraScans"), "asura")
+        self.assertEqual(normalize_source_name("Thunder Scans"), "thunderscans")
+        self.assertEqual(normalize_source_name("Vortex Scans"), "vortexscans")
+        self.assertEqual(normalize_source_name("ManhuaUS"), "manhuaus")
+        self.assertIsNotNone(get_scraper("Thunder Scans"))
+        self.assertIsNotNone(get_scraper("Vortex Scans"))
+
     def test_asura_astro_search_details_and_reader_payloads(self):
         search_html = """
         <astro-island component-url="/src/components/BrowseFilters.tsx"

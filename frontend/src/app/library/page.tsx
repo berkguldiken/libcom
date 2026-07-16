@@ -5,6 +5,7 @@ import Link from 'next/link';
 import Navbar from '@/components/Navbar';
 import { fetchLibrary, getProxyImageUrl } from '@/lib/api';
 import { LibraryEntry } from '@/types';
+import { getSourceKey } from '@/lib/sourceUtils';
 import styles from './page.module.css';
 
 export default function Library() {
@@ -59,7 +60,7 @@ export default function Library() {
                             filteredEntries.map(entry => (
                                 <Link
                                     key={entry.id}
-                                    href={`/manga/view?source=${entry.manga.source.name}&url=${encodeURIComponent(entry.manga.url)}`}
+                                    href={`/manga/view?source=${getSourceKey(entry.manga.source.name)}&url=${encodeURIComponent(entry.manga.url)}`}
                                     className={styles.card}
                                 >
                                     <div className={styles.posterWrapper}>

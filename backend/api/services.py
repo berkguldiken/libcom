@@ -1,8 +1,31 @@
 from .models import Manga, Chapter, Source
 from .scrapers import get_scraper
+from .source_registry import normalize_source_name
 import logging
 
 logger = logging.getLogger(__name__)
+
+
+def get_source_record(source_name):
+    """Resolve one DB source row regardless of its legacy display name."""
+    scraper = get_scraper(source_name)
+    source_key = normalize_source_name(source_name)
+    if not source_key:
+        return None
+
+    matching_sources = [
+        source for source in Source.objects.all()
+        if normalize_source_name(source.name) == source_key
+    ]
+    source = next((item for item in matching_sources if item.name == source_key), None)
+    source = source or (matching_sources[0] if matching_sources else None)
+
+    if source is None:
+        source = Source.objects.create(
+            name=source_key,
+            base_url=scraper.base_url if scraper else 'https://example.com'
+        )
+    return source
 
 def search_remote_manga(source_name, query):
     scraper = get_scraper(source_name)
@@ -26,24 +49,10 @@ def sync_manga_details(source_name, manga_url, external_id=None):
     
     logger.info(f"Got details: title={details.get('title')}, chapters={len(details.get('chapters', []))}")
 
-    try:
-        source = Source.objects.get(name=source_name)
-    except Source.DoesNotExist:
-        # Auto-create source if it exists in scrapers
-        if scraper:
-            source = Source.objects.create(
-                name=source_name,
-                base_url=scraper.base_url
-            )
-        else:
-            logger.error(f"Source {source_name} does not exist in DB")
-            return None
-
-    # Keep source metadata and stored manga URLs aligned with the active scraper
-    # after a source changes domains.
-    if source.base_url != scraper.base_url:
-        source.base_url = scraper.base_url
-        source.save(update_fields=['base_url'])
+    source = get_source_record(source_name)
+    if source is None:
+        logger.error(f"Source {source_name} does not exist in scrapers")
+        return None
 
     from django.db import transaction
 
