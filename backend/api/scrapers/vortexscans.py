@@ -101,6 +101,13 @@ class VortexScansScraper(BaseScraper):
             data = response.json()
             
             post_data = data.get('post', {})
+
+            # The chapter endpoint now includes the parent series under each chapter.
+            # The old search-by-slug fallback can miss hashed slugs, leaving the title
+            # as Unknown even though the API already returned it.
+            if not manga_info:
+                first_chapter = (post_data.get('chapters') or [{}])[0]
+                manga_info = first_chapter.get('mangaPost') or {}
             
             # Parse chapters
             chapters = []

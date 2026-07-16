@@ -81,7 +81,7 @@ class ThunderScansScraper(BaseScraper):
         try:
             # Title
             title_el = soup.select_one("h1.entry-title")
-            title = title_el.get_text(strip=True) if title_el else "Unknown"
+            title = title_el.get_text(" ", strip=True) if title_el else "Unknown"
             
             # Description
             desc_el = soup.select_one("div.entry-content, div[itemprop='description']")
@@ -94,11 +94,11 @@ class ThunderScansScraper(BaseScraper):
                 cover_image = img_el.get('data-src') or img_el.get('src')
             
             # Author
-            author_el = soup.select_one("span:contains('Author') + span, .infox span:contains('Author') i")
+            author_el = soup.select_one("span:-soup-contains('Author') + span, .infox span:-soup-contains('Author') i")
             author = author_el.get_text(strip=True) if author_el else "Unknown"
             
             # Status
-            status_el = soup.select_one("span:contains('Status') + span, .infox span:contains('Status') i")
+            status_el = soup.select_one("span:-soup-contains('Status') + span, .infox span:-soup-contains('Status') i")
             status_text = status_el.get_text(strip=True) if status_el else "Unknown"
             status_map = {
                 "ongoing": "Ongoing",
@@ -116,12 +116,17 @@ class ThunderScansScraper(BaseScraper):
             chapters = []
             seen_ids = set()
             # Try multiple selectors for different page layouts
-            chapter_items = soup.select("ul.clstyle li a, div.eph-num a, .chbox a, #chapterlist li a")
+            chapter_items = soup.select("#chapterlist li a, ul.clstyle li a, div.eph-num a, .chbox a")
             
             for item in chapter_items:
                 try:
                     ch_url = item.get('href', '')
-                    ch_title = item.get_text(strip=True)
+                    # Locked chapters are rendered as modal buttons without a URL.
+                    if not ch_url or item.get('data-bs-target') == '#lockedChapterModal':
+                        continue
+                    title_el = item.select_one('.chapternum')
+                    date_el = item.select_one('.chapterdate')
+                    ch_title = title_el.get_text(" ", strip=True) if title_el else item.get_text(" ", strip=True)
                     
                     # Skip paid chapters (class 'paid')
                     if 'paid' in item.get('class', []):
@@ -150,7 +155,8 @@ class ThunderScansScraper(BaseScraper):
                         'title': ch_title,
                         'url': ch_url,
                         'external_id': external_id,
-                        'published_at': None
+                        'published_at': None,
+                        'published_at_str': date_el.get_text(" ", strip=True) if date_el else None
                     })
                 except Exception as e:
                     logger.warning(f"Error parsing chapter: {e}")

@@ -39,6 +39,12 @@ def sync_manga_details(source_name, manga_url, external_id=None):
             logger.error(f"Source {source_name} does not exist in DB")
             return None
 
+    # Keep source metadata and stored manga URLs aligned with the active scraper
+    # after a source changes domains.
+    if source.base_url != scraper.base_url:
+        source.base_url = scraper.base_url
+        source.save(update_fields=['base_url'])
+
     from django.db import transaction
 
     # Create or Update Manga
@@ -50,7 +56,7 @@ def sync_manga_details(source_name, manga_url, external_id=None):
                 'title': details['title'],
                 'description': details['description'],
                 'cover_image': details['cover_image'],
-                'url': manga_url,
+                'url': details.get('url') or manga_url,
                 'author': details['author'],
                 'status': details['status'],
             }
