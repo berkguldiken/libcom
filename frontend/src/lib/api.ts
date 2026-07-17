@@ -252,6 +252,14 @@ export async function fetchMangaDetails(id: number) {
     return res.json();
 }
 
+export async function refreshMangaDetails(id: number) {
+    const res = await apiFetch(`${API_BASE}/manga/${id}/refresh`, {
+        method: 'POST',
+    });
+    if (!res.ok) throw new Error('Failed to refresh manga details');
+    return res.json();
+}
+
 export async function fetchSources() {
     const res = await apiFetch(`${API_BASE}/sources`);
     if (!res.ok) throw new Error('Failed to fetch sources');
@@ -395,7 +403,7 @@ export async function removeFromLibrary(mangaId: number) {
 }
 
 export function getProxyImageUrl(url: string, source: string) {
-    return `${API_BASE}/proxy/image?url=${encodeURIComponent(url)}&source=${source}`;
+    return `${API_BASE}/proxy/image?url=${encodeURIComponent(url)}&source=${encodeURIComponent(source)}`;
 }
 
 // Settings API

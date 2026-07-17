@@ -4,7 +4,7 @@ import { useEffect, useState, useRef } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import Navbar from '@/components/Navbar';
-import { importManga, fetchMangaDetails, fetchLibrary, updateLibraryStatus, removeFromLibrary, fetchMangaHistory, linkMangaToSource, fetchLinkedSources, getProxyImageUrl } from '@/lib/api';
+import { importManga, fetchMangaDetails, refreshMangaDetails, fetchLibrary, updateLibraryStatus, removeFromLibrary, fetchMangaHistory, linkMangaToSource, fetchLinkedSources, getProxyImageUrl } from '@/lib/api';
 import { getSourceAlias, getSourceKey } from '@/lib/sourceUtils';
 import { findPotentialMatches } from '@/lib/mangaMatching';
 import SourceBadgeWithSearch, { SourceBadgeState, SourceMatch } from '@/components/SourceBadgeWithSearch';
@@ -64,9 +64,19 @@ export default function MangaView() {
                 setLoading(true);
                 // Existing library/history items use the local record. Only new
                 // remote search results need to be imported from a source URL.
-                const importedManga = storedMangaId
-                    ? await fetchMangaDetails(Number(storedMangaId))
-                    : await importManga(source, url!, url!.split('/').filter(Boolean).pop() || '');
+                let importedManga;
+                if (storedMangaId) {
+                    const mangaId = Number(storedMangaId);
+                    const storedManga = await fetchMangaDetails(mangaId);
+                    try {
+                        importedManga = await refreshMangaDetails(mangaId);
+                    } catch (refreshError) {
+                        console.warn('Using stored manga details because refresh failed:', refreshError);
+                        importedManga = storedManga;
+                    }
+                } else {
+                    importedManga = await importManga(source, url!, url!.split('/').filter(Boolean).pop() || '');
+                }
                 setManga(importedManga);
 
                 // Fetch all read chapters for this specific manga (not just latest)

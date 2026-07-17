@@ -564,6 +564,18 @@ def import_manga(request, payload: ImportMangaSchema):
 def get_manga(request, manga_id: int):
     return get_object_or_404(Manga, id=manga_id)
 
+@api.post("/manga/{manga_id}/refresh", response=MangaDetailSchema)
+def refresh_manga(request, manga_id: int):
+    """Refresh an existing manga without requiring the client to trust its old URL."""
+    manga = get_object_or_404(Manga.objects.select_related('source'), id=manga_id)
+    refreshed = sync_manga_details(
+        manga.source.name,
+        manga.url,
+        manga.external_id,
+    )
+    # Keep the stored snapshot available if a source is temporarily down.
+    return refreshed or manga
+
 @api.get("/sources", response=List[SourceSchema])
 def list_sources(request):
     return Source.objects.all()
