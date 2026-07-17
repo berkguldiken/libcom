@@ -154,7 +154,7 @@ export default function SearchPage() {
                         >
                             <div className={styles.imageWrapper}>
                                 <img
-                                    src={manga.cover_image ? getProxyImageUrl(manga.cover_image, manga.source.name) : 'https://via.placeholder.com/300x450'}
+                                    src={manga.cover_image ? getProxyImageUrl(manga.cover_image, manga.source.name, manga.id) : 'https://via.placeholder.com/300x450'}
                                     alt={manga.title}
                                     className={styles.updateImage}
                                 />

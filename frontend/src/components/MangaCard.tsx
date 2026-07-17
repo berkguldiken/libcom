@@ -10,7 +10,7 @@ interface Props {
 
 export default function MangaCard({ manga }: Props) {
     const imageUrl = manga.cover_image
-        ? getProxyImageUrl(manga.cover_image, manga.source.name)
+        ? getProxyImageUrl(manga.cover_image, manga.source.name, manga.id)
         : 'https://via.placeholder.com/300x450';
 
     const detailUrl = `/manga/view?source=${getSourceKey(manga.source.name)}&manga_id=${manga.id}`;

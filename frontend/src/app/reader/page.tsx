@@ -65,8 +65,8 @@ export default function Reader() {
 
         const fetchMangaData = async () => {
             try {
-                const { fetchMangaDetails } = await import('@/lib/api');
-                const data = await fetchMangaDetails(parseInt(mangaId));
+                const { refreshMangaDetails } = await import('@/lib/api');
+                const data = await refreshMangaDetails(parseInt(mangaId));
                 setMangaData(data);
 
                 // Sort chapters by number ASCENDING (1, 2, 3... 127, 128, 129)

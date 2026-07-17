@@ -4,8 +4,10 @@ from django.shortcuts import get_object_or_404
 from .models import Manga, Source, Chapter, UserProfile
 from .schemas import MangaSchema, MangaDetailSchema, SourceSchema, SourceCreateSchema, HistorySchema, HistoryCreateSchema, LibraryMangaSchema, LibraryUpdateSchema, UserSettingsSchema, UserSettingsUpdateSchema, LinkedSourceSchema, MangaLinkCreateSchema, CanonicalMangaSchema
 from .services import search_remote_manga, sync_manga_details, get_source_record
+from .manga_sync import refresh_existing_manga, upsert_discovery_manga
 from .scrapers import get_scraper, SCRAPERS
 from django.http import StreamingHttpResponse, JsonResponse
+import logging
 import requests
 from ninja.security import HttpBearer
 from ninja.errors import AuthenticationError
@@ -14,6 +16,7 @@ from django.contrib.postgres.search import SearchVector, SearchQuery, SearchRank
 
 
 api = NinjaAPI()
+logger = logging.getLogger(__name__)
 
 
 class JWTAuth(HttpBearer):
@@ -222,16 +225,12 @@ def search_manga(request, q: str, source: str = None, limit: int = 20):
                         external_id = item['url'].strip('/').split('/')[-1]
                         
                     if external_id:
-                        # Save to DB (or update if exists)
-                        manga, created = Manga.objects.update_or_create(
-                            source=source_obj,
-                            external_id=external_id,
-                            defaults={
-                                'title': item['title'],
-                                'cover_image': item.get('cover_image'),
-                                'url': item['url'],
-                                'last_seen': timezone.now()
-                            }
+                        manga = upsert_discovery_manga(
+                            source_obj,
+                            item['title'],
+                            external_id,
+                            item['url'],
+                            item.get('cover_image'),
                         )
                         # Add to results dict (won't duplicate if already from DB)
                         db_results_dict[(src_name, external_id)] = manga
@@ -293,15 +292,12 @@ def search_manga_stream(request, q: str):
                     external_id = item['url'].strip('/').split('/')[-1]
                     
                 if external_id:
-                    manga, created = Manga.objects.update_or_create(
-                        source=source_obj,
-                        external_id=external_id,
-                        defaults={
-                            'title': item['title'],
-                            'cover_image': item.get('cover_image'),
-                            'url': item['url'],
-                            'last_seen': timezone.now()
-                        }
+                    manga = upsert_discovery_manga(
+                        source_obj,
+                        item['title'],
+                        external_id,
+                        item['url'],
+                        item.get('cover_image'),
                     )
                     # Convert to dict for JSON serialization
                     saved_manga.append({
@@ -467,16 +463,12 @@ def get_latest_updates(request, source: str = None, offset: int = 0, limit: int 
                 external_id = item['url'].strip('/').split('/')[-1]
             
             if external_id:
-                # Update or Create Manga
-                Manga.objects.update_or_create(
-                    source=source_obj,
-                    external_id=external_id,
-                    defaults={
-                        'title': item['title'],
-                        'cover_image': item.get('cover_image'),
-                        'url': item['url'],
-                        'last_seen': timezone.now()
-                    }
+                upsert_discovery_manga(
+                    source_obj,
+                    item['title'],
+                    external_id,
+                    item['url'],
+                    item.get('cover_image'),
                 )
         except Exception as e:
             print(f"Error auto-saving {item.get('title')}: {e}")
@@ -566,15 +558,19 @@ def get_manga(request, manga_id: int):
 
 @api.post("/manga/{manga_id}/refresh", response=MangaDetailSchema)
 def refresh_manga(request, manga_id: int):
-    """Refresh an existing manga without requiring the client to trust its old URL."""
+    """Refresh and repair an existing manga while preserving its local ID."""
     manga = get_object_or_404(Manga.objects.select_related('source'), id=manga_id)
-    refreshed = sync_manga_details(
-        manga.source.name,
-        manga.url,
-        manga.external_id,
-    )
-    # Keep the stored snapshot available if a source is temporarily down.
-    return refreshed or manga
+    refreshed = refresh_existing_manga(manga)
+    if refreshed is None:
+        return api.create_response(
+            request,
+            {
+                "message": "Failed to refresh manga",
+                "error": "The stored source URL is no longer valid and no current source match was found.",
+            },
+            status=503,
+        )
+    return refreshed
 
 @api.get("/sources", response=List[SourceSchema])
 def list_sources(request):
@@ -605,7 +601,7 @@ def update_history(request, payload: HistoryCreateSchema):
         }
     )
     from django.core.cache import cache
-    cache.delete(f"library_updates_v2_{request.user.id}")
+    cache.delete(f"library_updates_v3_{request.user.id}")
     return 200, {"message": "History updated"}
 
 @api.get("/history", auth=optional_jwt_auth, response=List[HistorySchema])
@@ -667,7 +663,7 @@ def update_library(request, payload: LibraryUpdateSchema):
         defaults={'status': payload.status}
     )
     from django.core.cache import cache
-    cache.delete(f"library_updates_v2_{request.user.id}")
+    cache.delete(f"library_updates_v3_{request.user.id}")
     logger.warning(f"✅ Library updated for user {request.user.username}")
     return 200, {"message": "Library updated"}
 
@@ -719,7 +715,7 @@ def get_library_updates(request, limit: int = 20, refresh: bool = False):
     import concurrent.futures
     
     # Cache key per user
-    cache_key = f"library_updates_v2_{request.user.id}"
+    cache_key = f"library_updates_v3_{request.user.id}"
     
     # Check cache first (unless refresh requested)
     if not refresh:
@@ -733,8 +729,9 @@ def get_library_updates(request, limit: int = 20, refresh: bool = False):
         status='reading'
     ).select_related('manga', 'manga__source')
     
-    # If refresh requested, scrape fresh chapters for each manga in parallel
-    if refresh and library_entries.exists():
+    # Refresh on demand, and also on a cache miss so newly deployed source
+    # repairs can populate the first result instead of returning stale rows.
+    if (refresh or cached_result is None) and library_entries.exists():
         def refresh_manga(entry):
             """Refresh a single manga's chapter list."""
             try:
@@ -779,7 +776,7 @@ def remove_from_library(request, manga_id: int):
     entry = get_object_or_404(LibraryManga, user=request.user, manga_id=manga_id)
     entry.delete()
     from django.core.cache import cache
-    cache.delete(f"library_updates_v2_{request.user.id}")
+    cache.delete(f"library_updates_v3_{request.user.id}")
     
     return 200, {"message": "Removed from library"}
 
@@ -793,16 +790,23 @@ def delete_history(request, history_id: int):
     entry = get_object_or_404(History, user=request.user, id=history_id)
     entry.delete()
     from django.core.cache import cache
-    cache.delete(f"library_updates_v2_{request.user.id}")
+    cache.delete(f"library_updates_v3_{request.user.id}")
     
     return 200, {"message": "History entry deleted"}
 
 @api.get("/proxy/image")
-def proxy_image(request, url: str, source: str = None):
+def proxy_image(request, url: str, source: str = None, manga_id: int = None):
     """
     Proxy image requests to bypass hotlink protection (Referer checks).
     Streams the response back to the client.
     """
+    from django.core.cache import cache
+
+    repaired_cover_key = f"manga_cover_repair_v1_{manga_id}" if manga_id else None
+    cached_cover = cache.get(repaired_cover_key) if repaired_cover_key else None
+    if cached_cover and cached_cover != url:
+        url = cached_cover
+
     headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
     }
@@ -812,17 +816,53 @@ def proxy_image(request, url: str, source: str = None):
         if scraper and hasattr(scraper, 'headers'):
             headers.update(scraper.headers)
     
-    try:
-        # Stream the content to avoid loading large files into memory
-        response = requests.get(url, headers=headers, stream=True, timeout=20)
-        
+    def stream_response(response):
         return StreamingHttpResponse(
             response.iter_content(chunk_size=8192),
             content_type=response.headers.get('Content-Type', 'image/jpeg'),
-            status=response.status_code
+            status=response.status_code,
         )
-    except Exception as e:
-        return api.create_response(request, {"error": str(e)}, status=500)
+
+    response = None
+    try:
+        # Stream the content to avoid loading large files into memory.
+        response = requests.get(url, headers=headers, stream=True, timeout=20)
+        if response.ok:
+            return stream_response(response)
+        response.close()
+    except requests.RequestException:
+        pass
+
+    # Persisted covers can point to a retired source host. Use the manga ID to
+    # repair that row once, then serve its current cover from the same proxy.
+    if manga_id:
+        try:
+            manga = get_object_or_404(Manga.objects.select_related('source'), id=manga_id)
+            refreshed = refresh_existing_manga(manga)
+            if refreshed and refreshed.cover_image and refreshed.cover_image != url:
+                refreshed_scraper = get_scraper(refreshed.source.name)
+                refreshed_headers = dict(headers)
+                if refreshed_scraper and hasattr(refreshed_scraper, 'headers'):
+                    refreshed_headers.update(refreshed_scraper.headers)
+                refreshed_response = requests.get(
+                    refreshed.cover_image,
+                    headers=refreshed_headers,
+                    stream=True,
+                    timeout=20,
+                )
+                if refreshed_response.ok:
+                    if repaired_cover_key:
+                        cache.set(repaired_cover_key, refreshed.cover_image, timeout=3600)
+                    return stream_response(refreshed_response)
+                refreshed_response.close()
+        except Exception as exc:
+            logger.warning("Could not repair manga cover %s: %s", manga_id, exc)
+
+    return api.create_response(
+        request,
+        {"error": "Image source is unavailable"},
+        status=response.status_code if response is not None else 502,
+    )
 
 @api.get("/settings", auth=optional_jwt_auth, response=UserSettingsSchema)
 def get_settings(request):

@@ -147,7 +147,7 @@ export default function HistoryPage() {
                                                         ✕
                                                     </button>
                                                     <img
-                                                        src={entry.manga.cover_image ? getProxyImageUrl(entry.manga.cover_image, entry.manga.source.name) : 'https://via.placeholder.com/300x450'}
+                                                        src={entry.manga.cover_image ? getProxyImageUrl(entry.manga.cover_image, entry.manga.source.name, entry.manga.id) : 'https://via.placeholder.com/300x450'}
                                                         alt={entry.manga.title}
                                                         className={styles.updateImage}
                                                     />

@@ -209,7 +209,7 @@ export default function Home() {
                         ✕
                       </button>
                       <img
-                        src={entry.manga.cover_image ? getProxyImageUrl(entry.manga.cover_image, entry.manga.source.name) : 'https://via.placeholder.com/300x450'}
+                        src={entry.manga.cover_image ? getProxyImageUrl(entry.manga.cover_image, entry.manga.source.name, entry.manga.id) : 'https://via.placeholder.com/300x450'}
                         alt={entry.manga.title}
                         className={styles.updateImage}
                       />
@@ -247,7 +247,7 @@ export default function Home() {
                     >
                       <div className={styles.newBadge}>{update.unread_count} NEW</div>
                       <img
-                        src={update.manga.cover_image ? getProxyImageUrl(update.manga.cover_image, update.manga.source.name) : 'https://via.placeholder.com/300x450'}
+                        src={update.manga.cover_image ? getProxyImageUrl(update.manga.cover_image, update.manga.source.name, update.manga.id) : 'https://via.placeholder.com/300x450'}
                         alt={update.manga.title}
                         className={styles.updateImage}
                       />
