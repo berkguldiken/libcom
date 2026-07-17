@@ -60,7 +60,7 @@ export default function Library() {
                             filteredEntries.map(entry => (
                                 <Link
                                     key={entry.id}
-                                    href={`/manga/view?source=${getSourceKey(entry.manga.source.name)}&url=${encodeURIComponent(entry.manga.url)}`}
+                                    href={`/manga/view?source=${getSourceKey(entry.manga.source.name)}&manga_id=${entry.manga.id}`}
                                     className={styles.card}
                                 >
                                     <div className={styles.posterWrapper}>

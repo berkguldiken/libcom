@@ -4,7 +4,7 @@ import { useEffect, useState, useRef } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import Navbar from '@/components/Navbar';
-import { importManga, fetchLibrary, updateLibraryStatus, removeFromLibrary, fetchMangaHistory, linkMangaToSource, fetchLinkedSources, getProxyImageUrl } from '@/lib/api';
+import { importManga, fetchMangaDetails, fetchLibrary, updateLibraryStatus, removeFromLibrary, fetchMangaHistory, linkMangaToSource, fetchLinkedSources, getProxyImageUrl } from '@/lib/api';
 import { getSourceAlias, getSourceKey } from '@/lib/sourceUtils';
 import { findPotentialMatches } from '@/lib/mangaMatching';
 import SourceBadgeWithSearch, { SourceBadgeState, SourceMatch } from '@/components/SourceBadgeWithSearch';
@@ -35,6 +35,7 @@ export default function MangaView() {
     const router = useRouter();
     const source = getSourceKey(searchParams.get('source') || '');
     const url = searchParams.get('url');
+    const storedMangaId = searchParams.get('manga_id');
 
     const [manga, setManga] = useState<MangaData | null>(null);
     const [loading, setLoading] = useState(true);
@@ -47,23 +48,25 @@ export default function MangaView() {
     const fetchingUrlRef = useRef<string | null>(null);
 
     useEffect(() => {
-        if (!source || !url) {
-            setError('Missing source or URL');
+        if (!source || (!url && !storedMangaId)) {
+            setError('Missing manga identifier');
             setLoading(false);
             return;
         }
 
         // Prevent double-fetching in Strict Mode
-        if (fetchingUrlRef.current === url) return;
-        fetchingUrlRef.current = url;
+        const fetchKey = storedMangaId ? `manga:${storedMangaId}` : `url:${url}`;
+        if (fetchingUrlRef.current === fetchKey) return;
+        fetchingUrlRef.current = fetchKey;
 
         const fetchMangaData = async () => {
             try {
                 setLoading(true);
-                const external_id = url.split('/').filter(Boolean).pop() || '';
-
-                // First fetch manga details
-                const importedManga = await importManga(source, url, external_id);
+                // Existing library/history items use the local record. Only new
+                // remote search results need to be imported from a source URL.
+                const importedManga = storedMangaId
+                    ? await fetchMangaDetails(Number(storedMangaId))
+                    : await importManga(source, url!, url!.split('/').filter(Boolean).pop() || '');
                 setManga(importedManga);
 
                 // Fetch all read chapters for this specific manga (not just latest)
@@ -113,7 +116,7 @@ export default function MangaView() {
         };
 
         fetchMangaData();
-    }, [source, url]);
+    }, [source, url, storedMangaId]);
 
     // Scroll to specific chapter if scroll_to_chapter param is present
     useEffect(() => {

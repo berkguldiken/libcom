@@ -194,7 +194,7 @@ export default function Home() {
                   {history.slice(0, MAX_HOMEPAGE_HISTORY).map((entry) => (
                     <Link
                       key={entry.id}
-                      href={`/manga/view?source=${getSourceKey(entry.manga.source.name)}&url=${encodeURIComponent(entry.manga.url)}&scroll_to_chapter=${entry.chapter.id}`}
+                      href={`/manga/view?source=${getSourceKey(entry.manga.source.name)}&manga_id=${entry.manga.id}&scroll_to_chapter=${entry.chapter.id}`}
                       className={styles.updateCard}
                     >
                       <button
@@ -242,7 +242,7 @@ export default function Home() {
                   {libraryUpdates.slice(0, MAX_HOMEPAGE_HISTORY).map((update) => (
                     <Link
                       key={update.manga.id}
-                      href={`/manga/view?source=${getSourceKey(update.manga.source.name)}&url=${encodeURIComponent(update.manga.url)}`}
+                      href={`/manga/view?source=${getSourceKey(update.manga.source.name)}&manga_id=${update.manga.id}`}
                       className={styles.updateCard}
                     >
                       <div className={styles.newBadge}>{update.unread_count} NEW</div>

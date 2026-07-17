@@ -132,7 +132,7 @@ export default function HistoryPage() {
                                             return (
                                                 <Link
                                                     key={entry.id}
-                                                    href={`/manga/view?source=${getSourceKey(sourceName)}&url=${encodeURIComponent(entry.manga.url)}&scroll_to_chapter=${entry.chapter.id}`}
+                                                    href={`/manga/view?source=${getSourceKey(sourceName)}&manga_id=${entry.manga.id}&scroll_to_chapter=${entry.chapter.id}`}
                                                     className={styles.updateCard}
                                                 >
                                                     <button

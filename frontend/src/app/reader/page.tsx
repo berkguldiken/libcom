@@ -285,7 +285,7 @@ export default function Reader() {
                     </Link>
                     {mangaData && (
                         <Link
-                            href={`/manga/view?source=${source}&url=${encodeURIComponent(mangaData.url)}`}
+                            href={`/manga/view?source=${source}&manga_id=${mangaData.id}`}
                             className={styles.detailsBtn}
                         >
                             📖 Details
@@ -448,7 +448,7 @@ export default function Reader() {
 
                     {mangaData && (
                         <Link
-                            href={`/manga/view?source=${source}&url=${encodeURIComponent(mangaData.url)}`}
+                            href={`/manga/view?source=${source}&manga_id=${mangaData.id}`}
                             className={styles.endNavBackToDetails}
                         >
                             📖 Back to Manga Details
