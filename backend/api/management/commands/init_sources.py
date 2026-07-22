@@ -3,7 +3,6 @@
 from django.core.management.base import BaseCommand
 
 from api.models import Source
-from api.scrapers import SCRAPERS
 from api.source_registry import SOURCE_DEFINITIONS
 
 
@@ -14,19 +13,17 @@ class Command(BaseCommand):
         created_count = 0
         updated_count = 0
 
-        for scraper_key in SCRAPERS:
-            source_data = SOURCE_DEFINITIONS.get(scraper_key)
-            if not source_data:
-                self.stderr.write(
-                    self.style.WARNING(
-                        f"Skipping {scraper_key}: source metadata is not configured"
-                    )
-                )
+        for scraper_key, source_data in SOURCE_DEFINITIONS.items():
+            if not source_data.get("is_active", True):
                 continue
-
+            source_fields = {
+                field: value
+                for field, value in source_data.items()
+                if field != "scraper"
+            }
             source, created = Source.objects.get_or_create(
-                name=source_data["name"],
-                defaults=source_data,
+                name=source_fields["name"],
+                defaults=source_fields,
             )
             if created:
                 created_count += 1
@@ -34,7 +31,7 @@ class Command(BaseCommand):
                 continue
 
             changed = False
-            for field, value in source_data.items():
+            for field, value in source_fields.items():
                 if getattr(source, field) != value:
                     setattr(source, field, value)
                     changed = True

@@ -20,7 +20,13 @@ LEGACY_SOURCE_HOSTS = {
 
 def _source_hosts(source=None):
     source_key = normalize_source_name(source) if source else ""
-    keys = [source_key] if source_key in SOURCE_DEFINITIONS else SOURCE_DEFINITIONS
+    if source_key in SOURCE_DEFINITIONS:
+        keys = [source_key] if SOURCE_DEFINITIONS[source_key].get("is_active", True) else []
+    else:
+        keys = [
+            key for key, definition in SOURCE_DEFINITIONS.items()
+            if definition.get("is_active", True)
+        ]
     hosts = set()
     for key in keys:
         definition = SOURCE_DEFINITIONS.get(key, {})

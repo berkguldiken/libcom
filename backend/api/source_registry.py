@@ -1,5 +1,6 @@
 """Canonical source-name handling shared by scrapers and reading services."""
 
+import importlib
 import re
 
 
@@ -19,12 +20,13 @@ SOURCE_ALIASES = {
 }
 
 
-# Runtime source metadata. Scraper classes remain registered in
-# api.scrapers; this table owns the values used to initialize Source rows.
+# One active-source registry for metadata and scraper class loading.
 SOURCE_DEFINITIONS = {
     "asura": {
         "name": "AsuraScans",
         "base_url": "https://asurascans.com",
+        "is_active": True,
+        "scraper": ("api.scrapers.asura", "AsuraScraper"),
         "version": "1.4",
         "lang": "en",
         "icon_url": "https://asurascans.com/favicon.ico",
@@ -32,6 +34,8 @@ SOURCE_DEFINITIONS = {
     "flamecomics": {
         "name": "FlameComics",
         "base_url": "https://flamecomics.xyz",
+        "is_active": True,
+        "scraper": ("api.scrapers.flamecomics", "FlameComicsScraper"),
         "version": "2.0",
         "lang": "en",
         "icon_url": "https://flamecomics.xyz/favicon.ico",
@@ -39,6 +43,8 @@ SOURCE_DEFINITIONS = {
     "manhuaus": {
         "name": "ManhuaUS",
         "base_url": "https://manhuaus.club",
+        "is_active": True,
+        "scraper": ("api.scrapers.manhuaus", "ManhuaUSScraper"),
         "version": "1.0",
         "lang": "en",
         "icon_url": "https://manhuaus.club/favicon.ico",
@@ -46,6 +52,8 @@ SOURCE_DEFINITIONS = {
     "thunderscans": {
         "name": "Thunder Scans",
         "base_url": "https://en-thunderscans.com",
+        "is_active": True,
+        "scraper": ("api.scrapers.thunderscans", "ThunderScansScraper"),
         "version": "1.0",
         "lang": "en",
         "icon_url": "https://en-thunderscans.com/favicon.ico",
@@ -53,11 +61,25 @@ SOURCE_DEFINITIONS = {
     "vortexscans": {
         "name": "Vortex Scans",
         "base_url": "https://vortexscans.org",
+        "is_active": True,
+        "scraper": ("api.scrapers.vortexscans", "VortexScansScraper"),
         "version": "1.0",
         "lang": "en",
         "icon_url": "https://vortexscans.org/favicon.ico",
     },
 }
+
+
+def get_scraper_class(source_name):
+    """Load the registered scraper class for one canonical source key."""
+    source_key = normalize_source_name(source_name)
+    definition = SOURCE_DEFINITIONS.get(source_key)
+    if not definition or not definition.get("is_active", True):
+        return None
+
+    module_name, class_name = definition["scraper"]
+    module = importlib.import_module(module_name)
+    return getattr(module, class_name)
 
 
 def normalize_source_name(source_name):

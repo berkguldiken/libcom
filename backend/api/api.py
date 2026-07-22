@@ -3,11 +3,15 @@ from typing import List, Optional
 from django.shortcuts import get_object_or_404
 from .models import Manga, Source, Chapter, UserProfile
 from .schemas import MangaSchema, MangaDetailSchema, SourceSchema, SourceCreateSchema, HistorySchema, HistoryCreateSchema, LibraryMangaSchema, LibraryUpdateSchema, UserSettingsSchema, UserSettingsUpdateSchema, LinkedSourceSchema, MangaLinkCreateSchema, CanonicalMangaSchema
-from .services import search_remote_manga, sync_manga_details, get_source_record
-from .manga_sync import refresh_existing_manga, upsert_discovery_manga
-from .discovery import get_latest_updates as discover_latest_updates, search_source
+from .manga_sync import refresh_existing_manga, sync_manga_details
+from .discovery import (
+    fetch_remote_results,
+    get_latest_updates as discover_latest_updates,
+    iter_search_results,
+    search_mangas,
+)
 from .image_proxy import MAX_IMAGE_BYTES, fetch_image, is_allowed_image_url
-from .scrapers import get_scraper, SCRAPERS
+from .scrapers import get_scraper
 from django.http import StreamingHttpResponse, JsonResponse
 import logging
 from ninja.security import HttpBearer
@@ -122,15 +126,15 @@ class AvailableSourceSchema(Schema):
 @api.get("/sources", response=List[AvailableSourceSchema])
 def get_available_sources(request):
     """Return list of available manga sources"""
-    from .scrapers import SCRAPERS
     from .source_registry import SOURCE_ALIASES, SOURCE_DEFINITIONS
     
     # Create reverse mapping for aliases
     alias_to_source = {v: k for k, v in SOURCE_ALIASES.items()}
     
     sources = []
-    for source_id in SCRAPERS.keys():
-        definition = SOURCE_DEFINITIONS.get(source_id, {})
+    for source_id, definition in SOURCE_DEFINITIONS.items():
+        if not definition.get('is_active', True):
+            continue
         name = definition.get('name', source_id)
         alias = alias_to_source.get(source_id)
         
@@ -151,11 +155,7 @@ def list_mangas(request, search: str = None):
 
 @api.get("/search/remote", response=List[RemoteMangaSchema])
 def search_remote(request, source: str, query: str):
-    results = search_remote_manga(source, query)
-    # Add source to results for schema
-    for r in results:
-        r['source'] = source
-    return results
+    return fetch_remote_results(source, query)
 
 @api.get("/manga/search", response=List[MangaSchema])
 def search_manga(request, q: str, source: str = None, limit: int = 20):
@@ -166,87 +166,7 @@ def search_manga(request, q: str, source: str = None, limit: int = 20):
     3. Saves new discoveries to DB
     4. Returns combined, ranked results
     """
-    from django.db.models import Q
-    from django.utils import timezone
-    import concurrent.futures
-    
-    # 1. Search Database first
-    db_query = Q(title__icontains=q) | Q(author__icontains=q)
-    
-    qs = Manga.objects.filter(db_query)
-    if source:
-        qs = qs.filter(source__name=source)
-    
-    # Get DB results (for deduplication)
-    db_results_dict = {(m.source.name, m.external_id): m for m in qs}
-    
-    # 2. Search all scrapers IN PARALLEL
-    sources_to_search = [source] if source else list(SCRAPERS.keys())
-    
-    def search_source(src_name):
-        """Search a single source and return results"""
-        try:
-            results = search_remote_manga(src_name, q)
-            return (src_name, results)
-        except Exception as e:
-            print(f"Error searching {src_name}: {e}")
-            return (src_name, [])
-    
-    # Execute all searches in parallel with timeout
-    with concurrent.futures.ThreadPoolExecutor(max_workers=len(sources_to_search)) as executor:
-        future_map = {executor.submit(search_source, src): src for src in sources_to_search}
-        
-        # Wait for ALL to complete (or timeout after 10 seconds)
-        done, not_done = concurrent.futures.wait(
-            future_map.keys(),
-            timeout=10,
-            return_when=concurrent.futures.ALL_COMPLETED
-        )
-        
-        # Process completed results
-        for future in done:
-            try:
-                src_name, remote_results = future.result()
-                
-                if not remote_results:
-                    continue
-                
-                # Get or create source
-                scraper = get_scraper(src_name)
-                source_obj = get_source_record(src_name)
-                if not source_obj:
-                    continue
-                
-                for item in remote_results:
-                    # Extract external_id
-                    external_id = item.get('external_id')
-                    if not external_id and item.get('url'):
-                        external_id = item['url'].strip('/').split('/')[-1]
-                        
-                    if external_id:
-                        manga = upsert_discovery_manga(
-                            source_obj,
-                            item['title'],
-                            external_id,
-                            item['url'],
-                            item.get('cover_image'),
-                        )
-                        # Add to results dict (won't duplicate if already from DB)
-                        db_results_dict[(src_name, external_id)] = manga
-                        
-            except Exception as e:
-                print(f"Error processing search result: {e}")
-                import traceback
-                traceback.print_exc()
-        
-        # Log any timed out sources
-        if not_done:
-            timed_out = [future_map[f] for f in not_done]
-            print(f"Warning: Search timed out for sources: {timed_out}")
-    
-    # 3. Return combined results (DB + newly discovered)
-    final_results = list(db_results_dict.values())[:limit]
-    return final_results
+    return search_mangas(q, source=source, limit=limit)
 
 @api.get("/manga/search/stream")
 def search_manga_stream(request, q: str):
@@ -259,52 +179,11 @@ def search_manga_stream(request, q: str):
     - data: {"source": null, "results": [], "done": true}
     """
     import json
-    import queue
-    import threading
-    import concurrent.futures
-    from django.http import StreamingHttpResponse
-    from django.utils import timezone
-    
-    result_queue = queue.Queue()
-    sources_to_search = list(SCRAPERS.keys())
-    total_sources = len(sources_to_search)
-    completed_count = [0]  # Use list to allow mutation in nested function
-    
-    def search_and_save(src_name):
-        """Use the shared discovery path for streamed search results."""
-        return src_name, search_source(src_name, q)
-    
-    def search_worker(src_name):
-        """Worker that searches and puts results in queue"""
-        result = search_and_save(src_name)
-        result_queue.put(result)
-        completed_count[0] += 1
-        if completed_count[0] >= total_sources:
-            result_queue.put(None)  # Signal completion
-    
     def event_generator():
-        """Generate SSE events"""
-        # Start all searches in parallel
-        with concurrent.futures.ThreadPoolExecutor(max_workers=total_sources) as executor:
-            for src in sources_to_search:
-                executor.submit(search_worker, src)
-            
-            # Yield results as they come in
-            while True:
-                try:
-                    result = result_queue.get(timeout=15)
-                    if result is None:
-                        # All done
-                        yield f"data: {json.dumps({'source': None, 'results': [], 'done': True})}\n\n"
-                        break
-                    
-                    src_name, manga_list = result
-                    yield f"data: {json.dumps({'source': src_name, 'results': manga_list, 'done': False})}\n\n"
-                    
-                except queue.Empty:
-                    # Timeout - send done signal
-                    yield f"data: {json.dumps({'source': None, 'results': [], 'done': True})}\n\n"
-                    break
+        """Generate one event per completed source, then a final done event."""
+        for src_name, manga_list in iter_search_results(q):
+            yield f"data: {json.dumps({'source': src_name, 'results': manga_list, 'done': False})}\n\n"
+        yield f"data: {json.dumps({'source': None, 'results': [], 'done': True})}\n\n"
     
     response = StreamingHttpResponse(
         event_generator(),
@@ -421,19 +300,8 @@ def get_history(request, limit: int = 10, offset: int = 0):
     if not request.user.is_authenticated:
         return []
 
-    from .models import History
-    from django.db.models import OuterRef, Subquery
-
-    latest_for_manga = History.objects.filter(
-        user=request.user,
-        manga_id=OuterRef('manga_id'),
-    ).order_by('-last_read_at', '-id')
-    qs = History.objects.filter(
-        user=request.user,
-        id=Subquery(latest_for_manga.values('id')[:1]),
-    ).select_related('manga', 'manga__source', 'chapter')\
-        .order_by('-last_read_at', '-id')[offset:offset+limit]
-    return qs
+    from .reading_services import get_history as build_history
+    return build_history(request.user, limit=limit, offset=offset)
 
 @api.get("/history/manga/{manga_id}", auth=optional_jwt_auth, response=List[HistorySchema])
 def get_manga_history(request, manga_id: int):
@@ -445,13 +313,8 @@ def get_manga_history(request, manga_id: int):
     if not request.user.is_authenticated:
         return []
 
-    from .models import History
-    
-    # Get all history entries for this manga, ordered by chapter
-    qs = History.objects.filter(user=request.user, manga_id=manga_id)\
-        .select_related('manga', 'manga__source', 'chapter')\
-        .order_by('-last_read_at', '-id')
-    return qs
+    from .reading_services import get_manga_history as build_manga_history
+    return build_manga_history(request.user, manga_id)
 
 @api.post("/library", auth=jwt_auth, response={200: Schema, 401: Schema, 404: Schema})
 def update_library(request, payload: LibraryUpdateSchema):
@@ -484,28 +347,8 @@ def get_library(request):
     if not request.user.is_authenticated:
         return []
 
-    from .models import LibraryManga
-    from .reading_services import get_unread_chapters
-    
-    library_entries = LibraryManga.objects.filter(user=request.user).select_related('manga', 'manga__source').order_by('-created_at')
-    
-    result = []
-    for entry in library_entries:
-        _, unread_chapters = get_unread_chapters(request.user, entry.manga)
-        total_chapters = entry.manga.chapters.count()
-        unread_count = unread_chapters.count() if total_chapters else None
-
-        entry_dict = {
-            'id': entry.id,
-            'manga': entry.manga,
-            'status': entry.status,
-            'created_at': entry.created_at,
-            'unread_chapters': unread_count,
-            'total_chapters': total_chapters if total_chapters > 0 else None
-        }
-        result.append(entry_dict)
-    
-    return result
+    from .reading_services import get_library
+    return get_library(request.user)
 
 @api.get("/library/updates", auth=optional_jwt_auth)
 def get_library_updates(request, limit: int = 20, refresh: bool = False):
@@ -521,10 +364,10 @@ def get_library_updates(request, limit: int = 20, refresh: bool = False):
         return []
     
     from django.core.cache import cache
-    from .models import LibraryManga
-    from .services import sync_manga_details
-    from .reading_services import get_library_updates as build_library_updates
-    import concurrent.futures
+    from .reading_services import (
+        get_library_updates as build_library_updates,
+        refresh_library,
+    )
     
     # Cache key per user
     cache_key = f"library_updates_v3_{request.user.id}"
@@ -536,39 +379,10 @@ def get_library_updates(request, limit: int = 20, refresh: bool = False):
             return cached_result[:limit]
     
     # Get all library entries with 'reading' status
-    library_entries = LibraryManga.objects.filter(
-        user=request.user, 
-        status='reading'
-    ).select_related('manga', 'manga__source')
-    
     # Refresh on demand, and also on a cache miss so newly deployed source
     # repairs can populate the first result instead of returning stale rows.
-    if (refresh or cached_result is None) and library_entries.exists():
-        def refresh_manga(entry):
-            """Refresh a single manga's chapter list."""
-            try:
-                manga = entry.manga
-                sync_manga_details(
-                    manga.source.name,
-                    manga.url,
-                    manga.external_id
-                )
-                return True
-            except Exception as e:
-                print(f"Failed to refresh {entry.manga.title}: {e}")
-                return False
-        
-        # Parallel refresh with timeout
-        with concurrent.futures.ThreadPoolExecutor(max_workers=5) as executor:
-            futures = [executor.submit(refresh_manga, entry) for entry in library_entries]
-            # Wait up to 15 seconds for all to complete
-            concurrent.futures.wait(futures, timeout=15, return_when=concurrent.futures.ALL_COMPLETED)
-        
-        # Re-fetch library entries to get updated manga data
-        library_entries = LibraryManga.objects.filter(
-            user=request.user, 
-            status='reading'
-        ).select_related('manga', 'manga__source')
+    if refresh or cached_result is None:
+        refresh_library(request.user)
     
     updates = build_library_updates(request.user)
     
@@ -732,7 +546,6 @@ def link_manga_to_source(request, manga_id: int, payload: MangaLinkCreateSchema)
     Also creates or updates CanonicalManga group.
     """
     from .models import MangaCrossSourceLink, Manga, CanonicalManga
-    from .services import sync_manga_details
     import re
     
     # Get the source manga

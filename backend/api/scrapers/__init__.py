@@ -1,19 +1,15 @@
-from .base import BaseScraper
-from api.source_registry import SOURCE_ALIASES, normalize_source_name
-from .asura import AsuraScraper
-# from .aquamanga import AquaMangaScraper  # Disabled - Cloudflare blocking
-from .flamecomics import FlameComicsScraper
-from .manhuaus import ManhuaUSScraper
-from .thunderscans import ThunderScansScraper
-from .vortexscans import VortexScansScraper
+from api.source_registry import (
+    SOURCE_ALIASES,
+    SOURCE_DEFINITIONS,
+    get_scraper_class,
+    normalize_source_name,
+)
+
 
 SCRAPERS = {
-    'asura': AsuraScraper,
-    # 'aquamanga': AquaMangaScraper,  # Disabled - Cloudflare blocking
-    'flamecomics': FlameComicsScraper,
-    'manhuaus': ManhuaUSScraper,
-    'thunderscans': ThunderScansScraper,
-    'vortexscans': VortexScansScraper,
+    source_key: get_scraper_class(source_key)
+    for source_key, definition in SOURCE_DEFINITIONS.items()
+    if definition.get("is_active", True)
 }
 
 def get_scraper(source_name):

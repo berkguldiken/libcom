@@ -3,13 +3,14 @@
 import concurrent.futures
 import logging
 import math
+import time
 
 from django.core.cache import cache
 
 from .manga_identity import normalize_title
 from .manga_sync import upsert_discovery_manga
 from .scrapers import SCRAPERS, get_scraper
-from .services import get_source_record, search_remote_manga
+from .services import get_source_record
 from .source_registry import normalize_source_name
 
 
@@ -233,14 +234,22 @@ def get_latest_updates(source=None, offset=0, limit=20):
 
 
 def search_source(source, query):
-    """Search one source and return normalized, persisted lightweight results."""
+    """Compatibility wrapper for callers that search and persist one source."""
+    source_key = normalize_source_name(source)
+    if source_key not in SCRAPERS:
+        return []
+    return _persist_search_results(source_key, fetch_remote_results(source_key, query))
+
+
+def fetch_remote_results(source, query):
+    """Fetch and normalize raw search results without writing to the database."""
     source_key = normalize_source_name(source)
     if source_key not in SCRAPERS:
         return []
 
     try:
-        remote_results = search_remote_manga(source_key, query) or []
-        source_record = get_source_record(source_key)
+        scraper = get_scraper(source_key)
+        remote_results = scraper.search(query) if scraper else []
     except Exception as exc:
         logger.warning(
             "Remote discovery failed source=%s error=%s",
@@ -249,15 +258,25 @@ def search_source(source, query):
         )
         return []
 
+    normalized = []
+    for item in remote_results:
+        if not item.get("title") or not item.get("url"):
+            continue
+        normalized.append({**item, "source": source_key})
+    return normalized
+
+
+def _persist_search_results(source_key, remote_results):
+    source_record = get_source_record(source_key)
     if not source_record:
         return []
 
     saved = []
     for item in remote_results:
         external_id = item.get("external_id")
-        if not external_id and item.get("url"):
+        if not external_id:
             external_id = item["url"].strip("/").split("/")[-1]
-        if not external_id or not item.get("title") or not item.get("url"):
+        if not external_id:
             continue
 
         try:
@@ -277,6 +296,8 @@ def search_source(source, query):
             )
             continue
 
+        if not manga:
+            continue
         saved.append(
             {
                 "id": manga.id,
@@ -295,5 +316,88 @@ def search_source(source, query):
                 "status": manga.status,
             }
         )
-
     return saved
+
+
+def iter_search_results(query, source=None, timeout=SOURCE_REQUEST_TIMEOUT):
+    """Yield each source's persisted search results as soon as it completes."""
+    source_keys = _source_keys(source)
+    if not source_keys:
+        return
+
+    executor = concurrent.futures.ThreadPoolExecutor(
+        max_workers=min(5, len(source_keys))
+    )
+    future_map = {
+        executor.submit(
+            lambda source_key=source_key: _persist_search_results(
+                source_key,
+                fetch_remote_results(source_key, query),
+            )
+        ): source_key
+        for source_key in source_keys
+    }
+    pending = set(future_map)
+    deadline = time.monotonic() + timeout
+
+    try:
+        while pending:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            done, pending = concurrent.futures.wait(
+                pending,
+                timeout=remaining,
+                return_when=concurrent.futures.FIRST_COMPLETED,
+            )
+            if not done:
+                break
+
+            for future in done:
+                source_key = future_map[future]
+                try:
+                    yield source_key, future.result()
+                except Exception as exc:
+                    logger.warning(
+                        "Search worker failed source=%s error=%s",
+                        source_key,
+                        type(exc).__name__,
+                    )
+                    yield source_key, []
+    finally:
+        if pending:
+            for future in pending:
+                future.cancel()
+        executor.shutdown(wait=False, cancel_futures=True)
+
+
+def search_mangas(query, source=None, limit=20):
+    """Combine database results and remote discovery through one search path."""
+    from django.db.models import Q
+
+    from .models import Manga
+
+    source_key = normalize_source_name(source) if source else None
+    if source_key and source_key not in SCRAPERS:
+        return []
+
+    db_query = Q(title__icontains=query) | Q(author__icontains=query)
+    queryset = Manga.objects.filter(db_query).select_related("source")
+    if source_key:
+        source_record = get_source_record(source_key)
+        if source_record:
+            queryset = queryset.filter(source=source_record)
+
+    results = {
+        (
+            normalize_source_name(manga.source.name),
+            manga.external_id,
+        ): manga
+        for manga in queryset
+    }
+
+    for remote_source, remote_results in iter_search_results(query, source):
+        for result in remote_results:
+            results[(remote_source, result["external_id"])] = result
+
+    return list(results.values())[:limit]

@@ -9,6 +9,7 @@ from django.db import transaction
 from .manga_identity import find_current_source_result, is_legacy_source_url, normalize_title
 from .models import Chapter, Manga
 from .scrapers import get_scraper
+from .source_registry import normalize_source_name
 
 
 logger = logging.getLogger(__name__)
@@ -171,6 +172,39 @@ def sync_manga_record(source, details, requested_external_id=None, existing=None
             )
 
     return manga
+
+
+def sync_manga_details(source_name, manga_url, external_id=None):
+    """Fetch current source details and reconcile them into one local Manga row."""
+    scraper = get_scraper(source_name)
+    if not scraper:
+        logger.warning("Manga sync skipped source=%s reason=unknown_source", source_name)
+        return None
+
+    logger.info("Fetching manga details source=%s", normalize_source_name(source_name))
+    details = scraper.get_manga_details(manga_url)
+    if not details:
+        logger.warning(
+            "Manga sync returned no details source=%s",
+            normalize_source_name(source_name),
+        )
+        return None
+
+    from .services import get_source_record
+
+    source = get_source_record(source_name)
+    if source is None:
+        logger.warning(
+            "Manga sync skipped source=%s reason=unregistered_source",
+            normalize_source_name(source_name),
+        )
+        return None
+
+    return sync_manga_record(
+        source,
+        details,
+        requested_external_id=external_id or details.get("external_id") or manga_url,
+    )
 
 
 def upsert_discovery_manga(source, title, external_id, url, cover_image=None):
