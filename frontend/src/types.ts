@@ -34,6 +34,7 @@ export interface MangaDetail extends Manga {
 export interface SourceChapterUpdate {
     source: string;
     url: string;
+    manga_id?: number;
     latest_chapter: string;
     published_at: string;
 }

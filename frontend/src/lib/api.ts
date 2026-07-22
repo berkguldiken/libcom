@@ -1,21 +1,30 @@
 import { getSession, signOut } from "next-auth/react";
+import type { Session } from "next-auth";
 import { getLockdownToken } from "@/contexts/LockdownContext";
+import { Manga } from "@/types";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api';
 
+type AuthSession = (Session & {
+    accessToken?: string;
+    accessTokenExpires?: number;
+    refreshToken?: string;
+    error?: string;
+}) | null;
+
 // Session caching to reduce redundant fetches
-let cachedSession: any = null;
-let sessionFetchPromise: Promise<any> | null = null;
+let cachedSession: AuthSession = null;
+let sessionFetchPromise: Promise<AuthSession> | null = null;
 let lastFetchTime: number = 0;
 
-function isTokenExpired(session: any): boolean {
+function isTokenExpired(session: AuthSession): boolean {
     const exp = session?.accessTokenExpires as number | undefined;
     if (!exp) return true; // No expiry info = treat as expired
     // Token is expired if current time is past expiry (with 30 second buffer for network latency)
     return Date.now() > exp - 30 * 1000;
 }
 
-function isTokenNearExpiry(session: any): boolean {
+function isTokenNearExpiry(session: AuthSession): boolean {
     const exp = session?.accessTokenExpires as number | undefined;
     if (!exp) return true;
     // Token is near expiry if less than 5 minutes left
@@ -25,7 +34,6 @@ function isTokenNearExpiry(session: any): boolean {
 // This bypasses NextAuth's JWT callback which doesn't run on GET /api/auth/session
 async function refreshTokenDirectly(refreshToken: string): Promise<{ accessToken: string, accessTokenExpires: number, refreshToken?: string } | null> {
     try {
-        console.log('🔄 Directly refreshing token via backend...');
         const response = await fetch(`${API_BASE}/dj-rest-auth/token/refresh/`, {
             method: 'POST',
             headers: {
@@ -37,7 +45,6 @@ async function refreshTokenDirectly(refreshToken: string): Promise<{ accessToken
 
         if (response.ok) {
             const data = await response.json();
-            console.log('✅ Token refreshed successfully via backend');
 
             // Parse the new access token to get expiry
             const newAccessToken = (data.access || data.access_token) as string;
@@ -50,7 +57,7 @@ async function refreshTokenDirectly(refreshToken: string): Promise<{ accessToken
                     accessTokenExpires = decoded.exp * 1000;
                 }
             } catch (e) {
-                console.warn('Could not decode token expiry, using default');
+            console.warn('Could not decode token expiry');
             }
 
             return {
@@ -59,33 +66,31 @@ async function refreshTokenDirectly(refreshToken: string): Promise<{ accessToken
                 refreshToken: data.refresh_token || data.refresh,
             };
         } else {
-            console.error('❌ Token refresh failed:', response.status);
+        console.error('Token refresh failed:', response.status);
             return null;
         }
-    } catch (err) {
-        console.error('❌ Token refresh error:', err);
+    } catch {
+        console.error('Token refresh request failed');
         return null;
     }
 }
 
 // Force NextAuth to update the session by hitting the session endpoint
 // This triggers the JWT callback server-side which can refresh the token
-async function forceSessionUpdate(): Promise<any> {
+async function forceSessionUpdate(): Promise<AuthSession> {
     try {
-        console.log('🔄 Forcing session update via /api/auth/session...');
         // Hitting this endpoint with cache busting forces server-side JWT callback
         const res = await fetch('/api/auth/session?update=' + Date.now(), {
             credentials: 'include',
         });
         if (res.ok) {
             const data = await res.json();
-            console.log('✅ Session update response received');
-            return data;
+            return data as AuthSession;
         }
         console.warn('⚠️ Session update failed:', res.status);
         return null;
     } catch (err) {
-        console.warn('⚠️ Session update error:', err);
+        console.warn('Session update request failed');
         return null;
     }
 }
@@ -96,13 +101,11 @@ async function getFreshSession() {
     // If we have a cached session that's NOT expired, use it
     // But limit cache to 30 seconds to allow NextAuth polling to work
     if (cachedSession && !isTokenExpired(cachedSession) && (now - lastFetchTime < 30 * 1000)) {
-        console.log('🔄 Using cached session (token valid)');
         return cachedSession;
     }
 
     // If token is expired or near expiry, we MUST fetch fresh
     if (cachedSession && isTokenExpired(cachedSession)) {
-        console.log('⚠️ Cached token is expired, forcing refresh...');
         cachedSession = null; // Clear stale cache
     }
 
@@ -111,38 +114,33 @@ async function getFreshSession() {
         return sessionFetchPromise;
     }
 
-    console.log('🔍 Fetching fresh session from NextAuth...');
-
     sessionFetchPromise = getSession({ broadcast: true })
         .then(async (session) => {
             sessionFetchPromise = null;
             lastFetchTime = Date.now();
+            const authSession = session as AuthSession;
 
             // Check if the session we got has a valid token
-            if (session && isTokenExpired(session)) {
-                console.log('⚠️ Session returned with expired token, attempting direct refresh...');
-
+            if (authSession && isTokenExpired(authSession)) {
                 // Get the refresh token from the session
-                const refreshToken = (session as any).refreshToken;
+                const refreshToken = authSession.refreshToken;
 
                 if (!refreshToken) {
-                    console.log('❌ No refresh token available - user needs to re-login');
                     cachedSession = null;
-                    return session;
+                    return authSession;
                 }
 
                 // Directly call the backend to refresh the token
                 const refreshResult = await refreshTokenDirectly(refreshToken);
 
                 if (!refreshResult) {
-                    console.log('❌ Token refresh failed - user needs to re-login');
                     cachedSession = null;
-                    return session;
+                    return authSession;
                 }
 
                 // Create an updated session with the new tokens
                 const updatedSession = {
-                    ...session,
+                    ...authSession,
                     accessToken: refreshResult.accessToken,
                     accessTokenExpires: refreshResult.accessTokenExpires,
                     refreshToken: refreshResult.refreshToken || refreshToken,
@@ -150,30 +148,25 @@ async function getFreshSession() {
 
                 cachedSession = updatedSession;
                 lastFetchTime = Date.now();
-                console.log('✅ Got refreshed token, expires at:', new Date(refreshResult.accessTokenExpires).toISOString());
                 return updatedSession;
             }
 
             // If session needs refresh soon but isn't expired, trigger a background refresh
-            if (session && isTokenNearExpiry(session)) {
-                console.log('📍 Token near expiry, triggering background refresh...');
+            if (authSession && isTokenNearExpiry(authSession)) {
                 // Don't await - let it happen in background
                 forceSessionUpdate().then(refreshed => {
                     if (refreshed && !isTokenExpired(refreshed)) {
                         cachedSession = refreshed;
                         lastFetchTime = Date.now();
-                        console.log('✅ Background refresh completed');
                     }
                 });
             }
 
-            cachedSession = session;
-            console.log('✅ Session fetched, token expires at:',
-                (session as any)?.accessTokenExpires ? new Date((session as any).accessTokenExpires).toISOString() : 'unknown');
-            return session;
+            cachedSession = authSession;
+            return authSession;
         })
-        .catch(err => {
-            console.warn('getFreshSession: error fetching session', err);
+        .catch(() => {
+            console.warn('Session fetch failed');
             sessionFetchPromise = null;
             return getSession();
         });
@@ -190,15 +183,11 @@ export function clearSessionCache() {
 
 async function getAuthHeaders() {
     const session = await getFreshSession();
-    console.log('🔍 SESSION in getAuthHeaders:', session ? 'exists' : 'null');
     const headers: Record<string, string> = {
         'Content-Type': 'application/json',
     };
-    if (session && (session as any).accessToken) {
-        headers['Authorization'] = `Bearer ${(session as any).accessToken}`;
-        console.log('✅ Added Authorization header');
-    } else {
-        console.warn('⚠️ No accessToken in session!');
+    if (session?.accessToken) {
+        headers['Authorization'] = `Bearer ${session.accessToken}`;
     }
 
     // Add lockdown token if available
@@ -505,7 +494,7 @@ export interface CanonicalManga {
     title: string;
     description: string | null;
     cover_image: string | null;
-    mangas: any[];  // Array of Manga from different sources
+    mangas: Manga[];  // Array of Manga from different sources
     created_at: string;
     updated_at: string;
 }

@@ -5,10 +5,11 @@ from .models import Manga, Source, Chapter, UserProfile
 from .schemas import MangaSchema, MangaDetailSchema, SourceSchema, SourceCreateSchema, HistorySchema, HistoryCreateSchema, LibraryMangaSchema, LibraryUpdateSchema, UserSettingsSchema, UserSettingsUpdateSchema, LinkedSourceSchema, MangaLinkCreateSchema, CanonicalMangaSchema
 from .services import search_remote_manga, sync_manga_details, get_source_record
 from .manga_sync import refresh_existing_manga, upsert_discovery_manga
+from .discovery import get_latest_updates as discover_latest_updates, search_source
+from .image_proxy import MAX_IMAGE_BYTES, fetch_image, is_allowed_image_url
 from .scrapers import get_scraper, SCRAPERS
 from django.http import StreamingHttpResponse, JsonResponse
 import logging
-import requests
 from ninja.security import HttpBearer
 from ninja.errors import AuthenticationError
 from rest_framework_simplejwt.authentication import JWTAuthentication as SimpleJWTAuthentication
@@ -74,6 +75,7 @@ class SourceChapterUpdate(Schema):
     url: str
     latest_chapter: str
     published_at: str
+    manga_id: Optional[int] = None
 
 class MergedLatestUpdateSchema(Schema):
     title: str
@@ -120,19 +122,16 @@ class AvailableSourceSchema(Schema):
 @api.get("/sources", response=List[AvailableSourceSchema])
 def get_available_sources(request):
     """Return list of available manga sources"""
-    from .scrapers import SCRAPERS, SOURCE_ALIASES
+    from .scrapers import SCRAPERS
+    from .source_registry import SOURCE_ALIASES, SOURCE_DEFINITIONS
     
     # Create reverse mapping for aliases
     alias_to_source = {v: k for k, v in SOURCE_ALIASES.items()}
     
     sources = []
     for source_id in SCRAPERS.keys():
-        # Create friendly name from ID
-        if source_id == 'thunderscans':
-            name = 'Thunder'
-        else:
-            name = source_id.replace('scans', ' Scans').replace('comics', ' Comics').title()
-            
+        definition = SOURCE_DEFINITIONS.get(source_id, {})
+        name = definition.get('name', source_id)
         alias = alias_to_source.get(source_id)
         
         sources.append({
@@ -272,55 +271,8 @@ def search_manga_stream(request, q: str):
     completed_count = [0]  # Use list to allow mutation in nested function
     
     def search_and_save(src_name):
-        """Search a source and save results to DB"""
-        try:
-            remote_results = search_remote_manga(src_name, q)
-            
-            if not remote_results:
-                return (src_name, [])
-            
-            # Get or create source
-            scraper = get_scraper(src_name)
-            source_obj = get_source_record(src_name)
-            if not source_obj:
-                return (src_name, [])
-            
-            saved_manga = []
-            for item in remote_results:
-                external_id = item.get('external_id')
-                if not external_id and item.get('url'):
-                    external_id = item['url'].strip('/').split('/')[-1]
-                    
-                if external_id:
-                    manga = upsert_discovery_manga(
-                        source_obj,
-                        item['title'],
-                        external_id,
-                        item['url'],
-                        item.get('cover_image'),
-                    )
-                    # Convert to dict for JSON serialization
-                    saved_manga.append({
-                        'id': manga.id,
-                        'title': manga.title,
-                        'cover_image': manga.cover_image,
-                        'url': manga.url,
-                        'source': {
-                            'id': source_obj.id,
-                            'name': source_obj.name,
-                            'base_url': source_obj.base_url,
-                            'is_active': source_obj.is_active
-                        },
-                        'source_id': source_obj.id,
-                        'external_id': external_id,
-                        'author': manga.author,
-                        'status': manga.status
-                    })
-            
-            return (src_name, saved_manga)
-        except Exception as e:
-            print(f"Error searching {src_name}: {e}")
-            return (src_name, [])
+        """Use the shared discovery path for streamed search results."""
+        return src_name, search_source(src_name, q)
     
     def search_worker(src_name):
         """Worker that searches and puts results in queue"""
@@ -372,147 +324,7 @@ def search_manga_by_source(request, source: str, query: str):
 
 @api.get("/manga/latest", response=List[MergedLatestUpdateSchema])
 def get_latest_updates(request, source: str = None, offset: int = 0, limit: int = 20):
-    from django.core.cache import cache
-    
-    cache_key = f"merged_latest_updates_{source}_{offset}_{limit}"
-    cached_results = cache.get(cache_key)
-    
-    if cached_results:
-        return cached_results
-
-    raw_results = []
-    sources_to_check = [source] if source else SCRAPERS.keys()
-    
-    # Fetch 2 pages from each scraper to improve deduplication overlap
-    pages_to_fetch = 2
-    
-    # Parallelize scraping
-    import concurrent.futures
-    import time
-    
-    def fetch_updates_safe(src_name, page):
-        """Helper to fetch updates with timeout and error handling"""
-        scraper = get_scraper(src_name)
-        if not scraper:
-            return []
-            
-        try:
-            # Enforce 8 second timeout per request to prevent hanging
-            # Note: The scraper logic is synchronous, so we rely on the thread executor timeout
-            # We wrap this in a future in the main loop
-            updates = scraper.get_latest_updates(page=page)
-            # Ensure source is present
-            for u in updates:
-                u['source'] = src_name
-            return updates
-        except Exception as e:
-            print(f"Error fetching page {page} from {src_name}: {e}")
-            return []
-
-    # Create tasks
-    tasks = []
-    with concurrent.futures.ThreadPoolExecutor(max_workers=10) as executor:
-        future_map = {}
-        for src_name in sources_to_check:
-            for page in range(1, pages_to_fetch + 1):
-                future = executor.submit(fetch_updates_safe, src_name, page)
-                future_map[future] = src_name
-        
-        # Wait for results with a global timeout
-        # If a scraper hangs indefinitely, we don't want to wait forever
-        done, not_done = concurrent.futures.wait(
-            future_map.keys(), 
-            timeout=10, 
-            return_when=concurrent.futures.ALL_COMPLETED
-        )
-        
-        for future in done:
-            try:
-                result = future.result()
-                if result:
-                    raw_results.extend(result)
-            except Exception as e:
-                print(f"Thread execution failed: {e}")
-                
-        if not_done:
-            print(f"Warning: {len(not_done)} scraper tasks timed out and were skipped.")
-    
-    
-    # Auto-save discovered manga to DB (Organic Catalog Building)
-    from django.utils import timezone
-    
-    # Resolve source records through the same registry used by imports.
-    active_sources = {}
-    
-    for item in raw_results:
-        try:
-            source_name = item['source']
-            
-            # Get or create source object
-            if source_name not in active_sources:
-                active_sources[source_name] = get_source_record(source_name)
-            
-            source_obj = active_sources.get(source_name)
-            if not source_obj:
-                continue
-
-            # Get external_id
-            external_id = item.get('external_id')
-            if not external_id and item['url']:
-                # Fallback: extract from URL
-                external_id = item['url'].strip('/').split('/')[-1]
-            
-            if external_id:
-                upsert_discovery_manga(
-                    source_obj,
-                    item['title'],
-                    external_id,
-                    item['url'],
-                    item.get('cover_image'),
-                )
-        except Exception as e:
-            print(f"Error auto-saving {item.get('title')}: {e}")
-
-    # Merge by title
-    merged = {}
-    for item in raw_results:
-        # Normalize title for grouping
-        norm_title = item['title'].lower().strip()
-        
-        if norm_title not in merged:
-            merged[norm_title] = {
-                'title': item['title'],
-                'cover_image': item.get('cover_image'),
-                'updates': []
-            }
-        
-        # Add update info
-        # Check if this specific update (source + chapter) is already added to avoid duplicates from pagination overlap
-        existing = any(u['source'] == item['source'] and u['latest_chapter'] == item['latest_chapter'] for u in merged[norm_title]['updates'])
-        if not existing:
-            merged[norm_title]['updates'].append({
-                'source': item['source'],
-                'url': item['url'],
-                'latest_chapter': item['latest_chapter'],
-                'published_at': item['published_at']
-            })
-        
-        # Update cover if missing
-        if not merged[norm_title]['cover_image'] and item.get('cover_image'):
-            merged[norm_title]['cover_image'] = item.get('cover_image')
-            
-    # Convert to list
-    final_results = list(merged.values())
-    
-    # Apply offset and limit for pagination
-    start = offset
-    end = offset + limit
-    paginated_results = final_results[start:end]
-    
-    # Cache for 15 minutes
-    cache.set(cache_key, paginated_results, timeout=900)
-    
-    return paginated_results
+    return discover_latest_updates(source=source, offset=offset, limit=limit)
 
 @api.get("/manga/chapter/images", response=List[str])
 def get_chapter_images_endpoint(request, source: str, url: str):
@@ -817,21 +629,29 @@ def proxy_image(request, url: str, source: str = None, manga_id: int = None):
             headers.update(scraper.headers)
     
     def stream_response(response):
+        def content_iterator():
+            total = 0
+            try:
+                for chunk in response.iter_content(chunk_size=8192):
+                    total += len(chunk)
+                    if total > MAX_IMAGE_BYTES:
+                        break
+                    yield chunk
+            finally:
+                response.close()
+
         return StreamingHttpResponse(
-            response.iter_content(chunk_size=8192),
-            content_type=response.headers.get('Content-Type', 'image/jpeg'),
-            status=response.status_code,
+            content_iterator(),
+            content_type=response.headers.get('Content-Type'),
+            status=200,
         )
 
     response = None
-    try:
-        # Stream the content to avoid loading large files into memory.
-        response = requests.get(url, headers=headers, stream=True, timeout=20)
-        if response.ok:
+    upstream_status = 502
+    if is_allowed_image_url(url, source):
+        response = fetch_image(url, headers, source)
+        if response is not None:
             return stream_response(response)
-        response.close()
-    except requests.RequestException:
-        pass
 
     # Persisted covers can point to a retired source host. Use the manga ID to
     # repair that row once, then serve its current cover from the same proxy.
@@ -839,29 +659,30 @@ def proxy_image(request, url: str, source: str = None, manga_id: int = None):
         try:
             manga = get_object_or_404(Manga.objects.select_related('source'), id=manga_id)
             refreshed = refresh_existing_manga(manga)
-            if refreshed and refreshed.cover_image and refreshed.cover_image != url:
+            if (
+                refreshed
+                and refreshed.cover_image
+                and refreshed.cover_image != url
+                and is_allowed_image_url(refreshed.cover_image, refreshed.source.name)
+            ):
                 refreshed_scraper = get_scraper(refreshed.source.name)
                 refreshed_headers = dict(headers)
                 if refreshed_scraper and hasattr(refreshed_scraper, 'headers'):
                     refreshed_headers.update(refreshed_scraper.headers)
-                refreshed_response = requests.get(
-                    refreshed.cover_image,
-                    headers=refreshed_headers,
-                    stream=True,
-                    timeout=20,
+                refreshed_response = fetch_image(
+                    refreshed.cover_image, refreshed_headers, refreshed.source.name
                 )
-                if refreshed_response.ok:
+                if refreshed_response is not None:
                     if repaired_cover_key:
                         cache.set(repaired_cover_key, refreshed.cover_image, timeout=3600)
                     return stream_response(refreshed_response)
-                refreshed_response.close()
         except Exception as exc:
             logger.warning("Could not repair manga cover %s: %s", manga_id, exc)
 
     return api.create_response(
         request,
         {"error": "Image source is unavailable"},
-        status=response.status_code if response is not None else 502,
+        status=upstream_status,
     )
 
 @api.get("/settings", auth=optional_jwt_auth, response=UserSettingsSchema)

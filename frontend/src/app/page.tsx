@@ -1,14 +1,13 @@
 "use client";
 
-import { useEffect, useState, useCallback, useRef } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import Link from 'next/link';
 import Navbar from '@/components/Navbar';
 import Hero from '@/components/Hero';
-import MangaCard from '@/components/MangaCard';
 import BackgroundEffects from '@/components/BackgroundEffects';
 import LoadingSpinner from '@/components/LoadingSpinner';
-import { fetchMangas, fetchLatestUpdates, fetchHistory, deleteHistory, fetchSources, getProxyImageUrl, fetchLibraryUpdates, LibraryUpdate } from '@/lib/api';
-import { Manga, LatestUpdate, HistoryEntry } from '@/types';
+import { fetchLatestUpdates, fetchHistory, deleteHistory, fetchSources, getProxyImageUrl, fetchLibraryUpdates, LibraryUpdate } from '@/lib/api';
+import { LatestUpdate, HistoryEntry } from '@/types';
 import { useSettings } from '@/contexts/SettingsContext';
 import { formatRelativeTime } from '@/lib/timeUtils';
 import { useRouter } from 'next/navigation';
@@ -16,7 +15,6 @@ import { getSourceAlias, getSourceKey } from '@/lib/sourceUtils';
 import styles from './page.module.css';
 
 export default function Home() {
-  const [mangas, setMangas] = useState<Manga[]>([]);
   const [latestUpdates, setLatestUpdates] = useState<LatestUpdate[]>([]);
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [loading, setLoading] = useState(false);
@@ -36,7 +34,6 @@ export default function Home() {
   const router = useRouter();
 
   useEffect(() => {
-    fetchMangas().then(setMangas).catch(console.error);
     loadLatestUpdates();
     fetchHistory().then(setHistory).catch(console.error);
 
@@ -331,7 +328,9 @@ export default function Home() {
               ) : latestUpdates.length > 0 ? (
                 latestUpdates.map((update, idx) => {
                   const primaryUpdate = update.updates[0];
-                  const detailUrl = `/manga/view?source=${getSourceKey(primaryUpdate.source)}&url=${encodeURIComponent(primaryUpdate.url)}`;
+                  const detailUrl = primaryUpdate.manga_id
+                    ? `/manga/view?source=${getSourceKey(primaryUpdate.source)}&manga_id=${primaryUpdate.manga_id}`
+                    : `/manga/view?source=${getSourceKey(primaryUpdate.source)}&url=${encodeURIComponent(primaryUpdate.url)}`;
 
                   return (
                     <div
@@ -341,7 +340,7 @@ export default function Home() {
                     >
                       <div className={styles.imageWrapper}>
                         <img
-                          src={update.cover_image ? getProxyImageUrl(update.cover_image, primaryUpdate.source) : 'https://via.placeholder.com/300x450'}
+                          src={update.cover_image ? getProxyImageUrl(update.cover_image, primaryUpdate.source, primaryUpdate.manga_id) : 'https://via.placeholder.com/300x450'}
                           alt={update.title}
                           className={styles.updateImage}
                         />
@@ -350,9 +349,11 @@ export default function Home() {
                         <h3 className={styles.updateTitle} title={update.title || 'Untitled'}>{update.title || 'Untitled'}</h3>
                         <div className={styles.chapterList}>
                           {update.updates.map((u, i) => (
-                            <Link
-                              key={i}
-                              href={`/manga/view?source=${getSourceKey(u.source)}&url=${encodeURIComponent(u.url)}`}
+                              <Link
+                                key={i}
+                                href={u.manga_id
+                                  ? `/manga/view?source=${getSourceKey(u.source)}&manga_id=${u.manga_id}`
+                                  : `/manga/view?source=${getSourceKey(u.source)}&url=${encodeURIComponent(u.url)}`}
                               className={styles.chapterRow}
                               onClick={(e) => e.stopPropagation()}
                             >
@@ -379,19 +380,6 @@ export default function Home() {
             )}
           </section>
 
-          {/* Popular Now Section - Hidden for now */}
-          {/* <section className={styles.row}>
-          <h2 className={styles.rowTitle}>Popular Now</h2>
-          <div className={styles.rowContent}>
-            {mangas.length > 0 ? (
-              mangas.map((manga) => (
-                <MangaCard key={manga.id} manga={manga} />
-              ))
-            ) : (
-              <p className={styles.empty}>No mangas found. Add a source to get started.</p>
-            )}
-          </div>
-        </section> */}
         </div>
 
         {showModal && (

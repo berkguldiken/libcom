@@ -265,3 +265,11 @@ id_dsa*
 secrets/
 .secrets/
 *.secret
+
+# ------------------------------------------------------------------------------
+# Local Codex/agent tooling and analysis
+# ------------------------------------------------------------------------------
+.agents/
+skills-lock.json
+AGENTS.md
+CODEBASE_REFACTOR_REPORT.md

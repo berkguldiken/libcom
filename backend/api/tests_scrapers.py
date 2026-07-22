@@ -4,11 +4,12 @@ from unittest.mock import Mock, patch
 from bs4 import BeautifulSoup
 
 from api.scrapers.asura import AsuraScraper
-from api.scrapers import get_scraper
+from api.scrapers import SCRAPERS, get_scraper
 from api.scrapers.manhuaus import ManhuaUSScraper
 from api.scrapers.thunderscans import ThunderScansScraper
 from api.scrapers.vortexscans import VortexScansScraper
-from api.source_registry import normalize_source_name
+from api.source_registry import SOURCE_DEFINITIONS, normalize_source_name
+from api.image_proxy import is_allowed_image_url
 
 
 class ScraperContractTests(unittest.TestCase):
@@ -19,6 +20,20 @@ class ScraperContractTests(unittest.TestCase):
         self.assertEqual(normalize_source_name("ManhuaUS"), "manhuaus")
         self.assertIsNotNone(get_scraper("Thunder Scans"))
         self.assertIsNotNone(get_scraper("Vortex Scans"))
+
+    def test_active_scrapers_have_one_source_definition(self):
+        self.assertEqual(set(SCRAPERS), set(SOURCE_DEFINITIONS))
+        for source_key, definition in SOURCE_DEFINITIONS.items():
+            self.assertTrue(definition["name"])
+            self.assertTrue(definition["base_url"].startswith("https://"))
+
+    def test_image_proxy_accepts_registered_hosts_and_rejects_private_urls(self):
+        with patch("api.image_proxy._resolves_to_public_address", return_value=True):
+            self.assertTrue(
+                is_allowed_image_url("https://cdn.asurascans.com/cover.webp", "asura")
+            )
+        self.assertFalse(is_allowed_image_url("http://127.0.0.1/private", "asura"))
+        self.assertFalse(is_allowed_image_url("https://example.invalid/cover.webp", "asura"))
 
     def test_asura_astro_search_details_and_reader_payloads(self):
         search_html = """
