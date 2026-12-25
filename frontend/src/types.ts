@@ -52,6 +52,7 @@ export interface HistoryEntry {
     page: number;
     total_pages: number;
     last_read_at: string;
+    latest_chapter_number?: string | null;
 }
 
 export interface LibraryEntry {

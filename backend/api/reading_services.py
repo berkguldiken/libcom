@@ -34,11 +34,15 @@ def get_history(user, limit=10, offset=0):
         user=user,
         manga_id=OuterRef('manga_id'),
     ).order_by('-last_read_at', '-id')
+    latest_chapter_number = Chapter.objects.filter(
+        manga_id=OuterRef('manga_id'),
+    ).order_by('-number_value', '-id').values('number')[:1]
     return History.objects.filter(
         user=user,
         id=Subquery(latest_for_manga.values('id')[:1]),
-    ).select_related('manga', 'manga__source', 'chapter') \
-        .order_by('-last_read_at', '-id')[offset:offset + limit]
+    ).select_related('manga', 'manga__source', 'chapter').annotate(
+        latest_chapter_number=Subquery(latest_chapter_number),
+    ).order_by('-last_read_at', '-id')[offset:offset + limit]
 
 
 def get_manga_history(user, manga_id):

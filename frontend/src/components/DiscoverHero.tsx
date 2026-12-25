@@ -102,13 +102,22 @@ export default function DiscoverHero({
     const activeEntry = resumeItems[activeResumeIdx];
     const manga = activeEntry.manga;
     const chapter = activeEntry.chapter;
-    const pct =
-      activeEntry.total_pages > 0
-        ? Math.min(
-            100,
-            Math.max(4, Math.round((activeEntry.page / activeEntry.total_pages) * 100))
-          )
-        : 25;
+    const currentNum = parseFloat(chapter.number);
+    const latestStr = activeEntry.latest_chapter_number || null;
+    const latestNum = latestStr ? parseFloat(latestStr) : NaN;
+    const hasLatest = Boolean(latestStr) && !Number.isNaN(latestNum) && latestNum > 0;
+    const isCaughtUp =
+      hasLatest && !Number.isNaN(currentNum) && currentNum >= latestNum;
+
+    let pct = 25;
+    if (hasLatest && !Number.isNaN(currentNum) && latestNum > 0) {
+      pct = Math.min(100, Math.max(4, Math.round((currentNum / latestNum) * 100)));
+    } else if (activeEntry.total_pages > 0) {
+      pct = Math.min(
+        100,
+        Math.max(4, Math.round((activeEntry.page / activeEntry.total_pages) * 100))
+      );
+    }
 
     const readerHref = buildReaderHref({
       source: manga.source.name,
@@ -200,16 +209,30 @@ export default function DiscoverHero({
             </h1>
 
             <div className="space-y-2.5 max-w-md">
-              <div className="flex items-center justify-between text-xs sm:text-sm font-mono tabular text-[#cfd3e0]">
-                <span>
-                  Chapter {chapter.number}
-                  {chapter.title ? ` · ${chapter.title}` : ""}
+              <div className="flex items-center justify-between gap-3 text-xs sm:text-sm font-mono tabular text-[#cfd3e0]">
+                <span className="inline-flex items-center gap-2 min-w-0 truncate">
+                  <span className="text-[#f7f4ec] font-semibold">
+                    Ch. {chapter.number}
+                  </span>
+                  {hasLatest && (
+                    <>
+                      <span className="text-[#676c82]">·</span>
+                      {isCaughtUp ? (
+                        <span className="text-[#4ade80]">Caught up</span>
+                      ) : (
+                        <span className="text-[#a5a8b8]">
+                          Latest Ch. {latestStr}
+                        </span>
+                      )}
+                    </>
+                  )}
                 </span>
-                <span className="text-[#a5a8b8]">
-                  Page {activeEntry.page}
-                  {activeEntry.total_pages > 0
-                    ? ` / ${activeEntry.total_pages}`
-                    : ""}
+                <span className="text-[#a5a8b8] shrink-0">
+                  {hasLatest
+                    ? `${pct}%`
+                    : activeEntry.total_pages > 0
+                    ? `Page ${activeEntry.page} / ${activeEntry.total_pages}`
+                    : `Page ${activeEntry.page}`}
                 </span>
               </div>
               <div className="h-[5px] w-full rounded-full bg-white/12 overflow-hidden">

@@ -51,6 +51,7 @@ class HistorySchema(Schema):
     page: int
     total_pages: int
     last_read_at: datetime
+    latest_chapter_number: Optional[str] = None
 
 class LibraryUpdateSchema(Schema):
     manga_id: int
