@@ -229,7 +229,7 @@ export default function LibraryPage() {
                         mangaId={entry.manga.id}
                         leftMeta={
                           total > 0
-                            ? `${read} / ${total}`
+                            ? `${read}/${total} Ch.`
                             : getStatusLabel(entry.status)
                         }
                         progressPercent={pct}
