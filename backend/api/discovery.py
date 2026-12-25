@@ -16,11 +16,12 @@ from .source_registry import normalize_source_name
 
 logger = logging.getLogger(__name__)
 
-LATEST_CACHE_VERSION = "v5"
+LATEST_CACHE_VERSION = "v6"
 LATEST_CACHE_TTL = 900
 LATEST_EMPTY_CACHE_TTL = 60
 SOURCE_PAGE_SIZE = 20
 SOURCE_REQUEST_TIMEOUT = 10
+NON_PAGINATED_LATEST_SOURCES = {"flamecomics", "thunderscans"}
 
 
 def _source_keys(source=None):
@@ -30,10 +31,11 @@ def _source_keys(source=None):
     return list(SCRAPERS.keys())
 
 
-def _page_count(offset, limit):
+def _page_count(offset, limit, source_count=1):
     """Fetch only enough source pages for the requested result window."""
     end = max(1, offset + limit)
-    return max(1, min(3, math.ceil(end / SOURCE_PAGE_SIZE)))
+    effective_window = SOURCE_PAGE_SIZE * max(1, min(source_count, 4))
+    return max(1, min(3, math.ceil(end / effective_window)))
 
 
 def _source_latest_cache_key(source_key, page):
@@ -74,7 +76,8 @@ def _load_latest_pages(source_keys, pages):
     missing_tasks = []
 
     for source_key in source_keys:
-        for page in range(1, pages + 1):
+        max_pages = 1 if source_key in NON_PAGINATED_LATEST_SOURCES else pages
+        for page in range(1, max_pages + 1):
             cached_page = cache.get(_source_latest_cache_key(source_key, page))
             if cached_page is None:
                 missing_tasks.append((source_key, page))
@@ -295,7 +298,7 @@ def get_latest_updates(source=None, offset=0, limit=20):
     if not source_keys:
         return []
 
-    pages = _page_count(offset, limit)
+    pages = _page_count(offset, limit, source_count=len(source_keys))
     cache_key = _merged_latest_cache_key(source, offset, limit, pages)
     cached_result = cache.get(cache_key)
     if cached_result is not None:

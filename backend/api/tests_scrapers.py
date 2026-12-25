@@ -158,6 +158,16 @@ class ScraperContractTests(unittest.TestCase):
             ],
         )
 
+    def test_page_count_avoids_overfetching_when_multiple_sources_active(self):
+        from api.discovery import _page_count
+
+        # All-sources Discover (5 active sources): first 24 and first 48 fit in 1 page per source
+        self.assertEqual(_page_count(0, 24, source_count=5), 1)
+        self.assertEqual(_page_count(24, 24, source_count=5), 1)
+        self.assertEqual(_page_count(72, 24, source_count=5), 2)
+        # Single-source filter still paginates every 20 items
+        self.assertEqual(_page_count(0, 24, source_count=1), 2)
+
     def test_vortex_uses_manga_post_from_chapter_response(self):
         search_response = Mock()
         search_response.raise_for_status.return_value = None

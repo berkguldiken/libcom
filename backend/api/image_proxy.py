@@ -6,6 +6,7 @@ from functools import lru_cache
 from urllib.parse import urljoin, urlsplit
 
 import requests
+from requests.adapters import HTTPAdapter
 
 from .source_registry import SOURCE_DEFINITIONS, normalize_source_name
 
@@ -16,6 +17,11 @@ LEGACY_SOURCE_HOSTS = {
     "asura": {"asuracomic.net"},
     "manhuaus": {"manhuaus.com"},
 }
+
+# Pooled HTTP session so /proxy/image reuses TLS connections across covers & reader chapters
+_IMAGE_SESSION = requests.Session()
+_IMAGE_ADAPTER = HTTPAdapter(pool_connections=16, pool_maxsize=32)
+_IMAGE_SESSION.mount("https://", _IMAGE_ADAPTER)
 
 
 def _source_hosts(source=None):
@@ -123,7 +129,7 @@ def fetch_image(url, headers, source=None):
         for _ in range(2):
             if not is_allowed_image_url(current_url, source):
                 return None
-            response = requests.get(
+            response = _IMAGE_SESSION.get(
                 current_url,
                 headers=headers,
                 stream=True,
