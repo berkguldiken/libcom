@@ -238,12 +238,12 @@ class FlameComicsScraper(BaseScraper):
                     ch_num = self.format_chapter_number(latest_ch['chapter'])
                     latest_chapter = f"Chapter {ch_num}"
                     
-                    # Extract timestamp from release_date
+                    # Extract UTC timestamp from release_date
                     if latest_ch.get('release_date'):
-                        from datetime import datetime
+                        from datetime import datetime, timezone
                         try:
                             timestamp = int(latest_ch['release_date'])
-                            dt = datetime.fromtimestamp(timestamp)
+                            dt = datetime.fromtimestamp(timestamp, tz=timezone.utc)
                             published_at = dt.isoformat()
                         except (ValueError, TypeError):
                             pass

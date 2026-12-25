@@ -114,6 +114,50 @@ class ScraperContractTests(unittest.TestCase):
         self.assertEqual(details["chapters"][0]["title"], "Chapter 19")
         self.assertEqual(details["chapters"][0]["published_at_str"], "Today")
 
+    def test_merge_latest_sorts_chronologically_across_sources(self):
+        from api.discovery import _merge_latest
+
+        mixed = [
+            {
+                "title": "Old Flame Series",
+                "url": "https://flamecomics.xyz/series/1",
+                "source": "flamecomics",
+                "latest_chapter": "Chapter 90",
+                "published_at": "2026-12-08T12:00:00+00:00",
+            },
+            {
+                "title": "Recent Asura Series",
+                "url": "https://asurascans.com/comics/recent",
+                "source": "asura",
+                "latest_chapter": "Chapter 156",
+                "published_at": "2 days ago",
+            },
+            {
+                "title": "Fresh Vortex Series",
+                "url": "https://vortexscans.org/series/fresh#1",
+                "source": "vortexscans",
+                "latest_chapter": "Ch. 12",
+                "published_at": "15m ago",
+            },
+            {
+                "title": "Week Old Thunder Series",
+                "url": "https://en-thunderscans.com/comics/week/",
+                "source": "thunderscans",
+                "latest_chapter": "Ch. 44",
+                "published_at": "6 days ago",
+            },
+        ]
+        ordered = _merge_latest(mixed)
+        self.assertEqual(
+            [item["title"] for item in ordered],
+            [
+                "Fresh Vortex Series",
+                "Recent Asura Series",
+                "Week Old Thunder Series",
+                "Old Flame Series",
+            ],
+        )
+
     def test_vortex_uses_manga_post_from_chapter_response(self):
         search_response = Mock()
         search_response.raise_for_status.return_value = None

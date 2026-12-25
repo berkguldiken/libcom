@@ -216,6 +216,17 @@ class ThunderScansScraper(BaseScraper):
             logger.error(f"Error parsing chapter images: {e}")
             return []
     
+    def _extract_latest_date(self, item):
+        date_el = item.select_one(".chapter-list .epxdate, .adds .epxdate, .epxdate, .chapterdate")
+        raw = date_el.get_text(" ", strip=True) if date_el else ""
+        if raw and re.fullmatch(
+            r"\d+\s+(?:sec|second|min|minute|hour|day|week|month|year)s?",
+            raw,
+            re.IGNORECASE,
+        ):
+            return f"{raw} ago"
+        return raw or "Recently"
+
     def get_latest_updates(self, page=1):
         """Get latest updates from homepage"""
         try:
@@ -262,7 +273,7 @@ class ThunderScansScraper(BaseScraper):
                         'url': manga_url,
                         'cover_image': cover_image,
                         'latest_chapter': latest_chapter,
-                        'published_at': "Recently",
+                        'published_at': self._extract_latest_date(item),
                         'source': 'thunderscans'
                     })
                 except Exception as e:

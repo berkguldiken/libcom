@@ -223,7 +223,12 @@ class VortexScansScraper(BaseScraper):
                     'url': f"{self.base_url}/series/{post.get('slug', '')}#{post.get('id', '')}",
                     'cover_image': post.get('featuredImage'),
                     'latest_chapter': latest_chapter,
-                    'published_at': "Recently",
+                    'published_at': (
+                        post.get('lastChapterAddedAt')
+                        or post.get('updatedAt')
+                        or post.get('createdAt')
+                        or "Recently"
+                    ),
                     'source': 'vortexscans'
                 })
             

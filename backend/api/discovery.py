@@ -1,22 +1,22 @@
 """Shared remote discovery orchestration for search and latest updates."""
 
 import concurrent.futures
+from datetime import datetime, timedelta, timezone
 import logging
 import math
+import re
 import time
 
 from django.core.cache import cache
 
 from .manga_identity import normalize_title
-from .manga_sync import upsert_discovery_manga
 from .scrapers import SCRAPERS, get_scraper
-from .services import get_source_record
 from .source_registry import normalize_source_name
 
 
 logger = logging.getLogger(__name__)
 
-LATEST_CACHE_VERSION = "v4"
+LATEST_CACHE_VERSION = "v5"
 LATEST_CACHE_TTL = 900
 LATEST_EMPTY_CACHE_TTL = 60
 SOURCE_PAGE_SIZE = 20
@@ -129,7 +129,80 @@ def _load_latest_pages(source_keys, pages):
     return raw_results
 
 
+_RELATIVE_TIME_RE = re.compile(
+    r"^\s*(\d+)\s*(s|sec|secs|second|seconds|m|min|mins|minute|minutes|h|hr|hrs|hour|hours|d|day|days|w|wk|wks|week|weeks|mo|mon|month|months|y|yr|yrs|year|years)(?:\s+ago)?\s*$",
+    re.IGNORECASE,
+)
+
+
+def parse_published_timestamp(value, now=None):
+    """
+    Convert any scraper published_at string (ISO-8601, relative like '2d ago' /
+    '6 days' / 'Today' / 'Yesterday', or calendar date) into a UTC epoch float
+    for chronological sorting across mixed sources. Returns 0.0 if unknown.
+    """
+    if not value or not isinstance(value, str):
+        return 0.0
+
+    raw = value.strip()
+    if not raw:
+        return 0.0
+
+    ref_now = now or datetime.now(timezone.utc)
+    lower = raw.lower()
+
+    if lower in ("recently", "updated", "latest", "new", "unknown"):
+        return 0.0
+    if lower in ("just now", "now"):
+        return ref_now.timestamp()
+    if lower == "today":
+        return (ref_now - timedelta(hours=1)).timestamp()
+    if lower == "yesterday":
+        return (ref_now - timedelta(days=1)).timestamp()
+
+    # Relative offset: "2 hours ago", "5m ago", "6 days", "1mo ago"
+    match = _RELATIVE_TIME_RE.match(lower)
+    if match:
+        amount = int(match.group(1))
+        unit = match.group(2)
+        if unit.startswith("s"):
+            delta = timedelta(seconds=amount)
+        elif unit.startswith("mo"):
+            delta = timedelta(days=amount * 30)
+        elif unit.startswith("m"):
+            delta = timedelta(minutes=amount)
+        elif unit.startswith("h"):
+            delta = timedelta(hours=amount)
+        elif unit.startswith("d"):
+            delta = timedelta(days=amount)
+        elif unit.startswith("w"):
+            delta = timedelta(weeks=amount)
+        else:
+            delta = timedelta(days=amount * 365)
+        return (ref_now - delta).timestamp()
+
+    # ISO-8601 datetime (Asura, Flame, Vortex)
+    try:
+        iso_dt = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        if iso_dt.tzinfo is None:
+            iso_dt = iso_dt.replace(tzinfo=timezone.utc)
+        return iso_dt.timestamp()
+    except ValueError:
+        pass
+
+    # Common human calendar dates (e.g. "Dec 20, 2026", "20 Dec 2026", "2026-12-20")
+    for fmt in ("%b %d, %Y", "%B %d, %Y", "%d %b %Y", "%d %B %Y", "%Y-%m-%d", "%m/%d/%Y", "%d/%m/%Y"):
+        try:
+            dt = datetime.strptime(raw, fmt).replace(tzinfo=timezone.utc)
+            return dt.timestamp()
+        except ValueError:
+            continue
+
+    return 0.0
+
+
 def _merge_latest(raw_results):
+    now = datetime.now(timezone.utc)
     merged = {}
     for item in raw_results:
         title_key = normalize_title(item.get("title"))
@@ -143,6 +216,7 @@ def _merge_latest(raw_results):
                 "cover_image": item.get("cover_image"),
                 "updates": [],
                 "_items": [],
+                "_sort_ts": 0.0,
             },
         )
 
@@ -154,24 +228,37 @@ def _merge_latest(raw_results):
         if duplicate:
             continue
 
+        published_at = item.get("published_at") or "Recently"
+        ts = parse_published_timestamp(published_at, now=now)
+
         group["updates"].append(
             {
                 "source": item["source"],
                 "url": item["url"],
                 "manga_id": None,
                 "latest_chapter": item.get("latest_chapter") or "Updated",
-                "published_at": item.get("published_at") or "Recently",
+                "published_at": published_at,
+                "_ts": ts,
             }
         )
         group["_items"].append(item)
+        if ts > group["_sort_ts"]:
+            group["_sort_ts"] = ts
         if not group["cover_image"] and item.get("cover_image"):
             group["cover_image"] = item["cover_image"]
 
-    return list(merged.values())
+    ordered = sorted(merged.values(), key=lambda g: g["_sort_ts"], reverse=True)
+    for group in ordered:
+        group["updates"].sort(key=lambda u: u.pop("_ts", 0.0), reverse=True)
+        group.pop("_sort_ts", None)
+    return ordered
 
 
 def _persist_discovery(items):
     """Persist only items represented in the returned result window."""
+    from .manga_sync import upsert_discovery_manga
+    from .services import get_source_record
+
     source_records = {}
     for item in items:
         source_key = item["source"]
@@ -267,6 +354,9 @@ def fetch_remote_results(source, query):
 
 
 def _persist_search_results(source_key, remote_results):
+    from .manga_sync import upsert_discovery_manga
+    from .services import get_source_record
+
     source_record = get_source_record(source_key)
     if not source_record:
         return []
@@ -384,6 +474,8 @@ def search_mangas(query, source=None, limit=20):
     db_query = Q(title__icontains=query) | Q(author__icontains=query)
     queryset = Manga.objects.filter(db_query).select_related("source")
     if source_key:
+        from .services import get_source_record
+
         source_record = get_source_record(source_key)
         if source_record:
             queryset = queryset.filter(source=source_record)
