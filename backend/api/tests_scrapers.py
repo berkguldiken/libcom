@@ -168,9 +168,11 @@ class ScraperContractTests(unittest.TestCase):
             "post": {
                 "chapters": [{
                     "id": 9,
+                    "slug": "chapter-1",
                     "number": 1,
                     "mangaPost": {
                         "postTitle": "Demo Vortex",
+                        "slug": "demo-hash",
                         "featuredImage": "https://vortex/cover.webp",
                     },
                 }]
@@ -182,6 +184,30 @@ class ScraperContractTests(unittest.TestCase):
         details = scraper.get_manga_details("https://vortexscans.org/series/demo-hash#42")
         self.assertEqual(details["title"], "Demo Vortex")
         self.assertEqual(details["cover_image"], "https://vortex/cover.webp")
+        self.assertEqual(details["chapters"][0]["url"], "https://vortexscans.org/series/demo-hash/chapter-1")
+
+    def test_vortex_extracts_reader_images_from_ssr_chapter_html(self):
+        html = """
+        <img src="https://storage.vortexscans.org/upload/series/featured/4/cover.png" alt="" class="h-10 w-10 object-cover" />
+        <img src="https://storage.vortexscans.org/upload/series/demo/uuid/page-0001.webp" alt="Demo Chapter 1 Page 1" class="h-auto w-full object-contain" />
+        <img src="https://storage.vortexscans.org/upload/series/demo/uuid/page-0002.webp" alt="Demo Chapter 1 Page 2" class="h-auto w-full object-contain" />
+        <img src="/theme/emotes/webp/laugh.webp" alt="Laugh" class="w-full h-full" />
+        """
+        page_response = Mock()
+        page_response.ok = True
+        page_response.text = html
+
+        scraper = VortexScansScraper()
+        scraper.session.get = Mock(return_value=page_response)
+
+        images = scraper.get_chapter_images("https://vortexscans.org/series/demo/chapter-1")
+        self.assertEqual(
+            images,
+            [
+                "https://storage.vortexscans.org/upload/series/demo/uuid/page-0001.webp",
+                "https://storage.vortexscans.org/upload/series/demo/uuid/page-0002.webp",
+            ],
+        )
 
 
 if __name__ == "__main__":
