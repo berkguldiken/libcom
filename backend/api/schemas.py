@@ -104,3 +104,83 @@ class CanonicalMangaSchema(Schema):
     mangas: List[MangaSchema]  # All manga instances from different sources
     created_at: datetime
     updated_at: datetime
+
+
+# --- Circle Verdicts & Profile ---
+
+class VerdictUpsertSchema(Schema):
+    verdict: str
+    score: Optional[float] = None
+    body: str
+    share_progress: bool = False
+    is_spoiler: bool = False
+
+
+class ProfileIdentityUpdateSchema(Schema):
+    display_name: Optional[str] = None
+    avatar_color: Optional[str] = None
+    default_share_progress: Optional[bool] = None
+
+
+class ImportItemSchema(Schema):
+    manga_id: Optional[int] = None
+    title: Optional[str] = None
+    source: Optional[str] = None
+    url: Optional[str] = None
+    external_id: Optional[str] = None
+    cover_image: Optional[str] = None
+    status: Optional[str] = None
+    verdict: Optional[str] = None
+    score: Optional[float] = None
+    body: Optional[str] = None
+    share_progress: bool = False
+    is_spoiler: bool = False
+
+
+class ImportHistoryItemSchema(Schema):
+    manga_id: Optional[int] = None
+    title: Optional[str] = None
+    source: Optional[str] = None
+    url: Optional[str] = None
+    external_id: Optional[str] = None
+    cover_image: Optional[str] = None
+    chapter_id: Optional[int] = None
+    chapter_number: Optional[str] = None
+    chapter_number_value: Optional[float] = None
+    chapter_title: Optional[str] = None
+    chapter_external_id: Optional[str] = None
+    chapter_url: Optional[str] = None
+    page: int = 1
+    total_pages: int = 0
+
+
+class ImportLinkItemSchema(Schema):
+    manga_1_id: Optional[int] = None
+    title_1: Optional[str] = None
+    source_1: Optional[str] = None
+    url_1: Optional[str] = None
+    external_id_1: Optional[str] = None
+    manga_2_id: Optional[int] = None
+    title_2: Optional[str] = None
+    source_2: Optional[str] = None
+    url_2: Optional[str] = None
+    external_id_2: Optional[str] = None
+
+
+class ImportProfileSchema(Schema):
+    display_name: Optional[str] = None
+    avatar_color: Optional[str] = None
+    default_share_progress: Optional[bool] = None
+    ui_size: Optional[str] = None
+    show_background_effects: Optional[bool] = None
+    reader_image_size: Optional[int] = None
+    mobile_ui_size: Optional[str] = None
+    mobile_show_background_effects: Optional[bool] = None
+    mobile_reader_image_size: Optional[int] = None
+
+
+class ProfileImportPayloadSchema(Schema):
+    items: List[ImportItemSchema] = []
+    history: List[ImportHistoryItemSchema] = []
+    cross_source_links: List[ImportLinkItemSchema] = []
+    profile: Optional[ImportProfileSchema] = None

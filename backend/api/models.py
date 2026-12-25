@@ -138,6 +138,11 @@ class History(models.Model):
 class UserProfile(models.Model):
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='profile')
     
+    # Circle identity & privacy defaults
+    display_name = models.CharField(max_length=60, blank=True, default='')
+    avatar_color = models.CharField(max_length=16, blank=True, default='#e63946')
+    default_share_progress = models.BooleanField(default=False)
+
     # Settings
     selected_sources = models.JSONField(default=list) # List of source IDs or names
     
@@ -161,6 +166,43 @@ class UserProfile(models.Model):
     
     def __str__(self):
         return f"{self.user.username}'s Profile"
+
+
+class MangaNote(models.Model):
+    """One editable Circle Verdict note per user per manga."""
+    PEAK = 'peak'
+    GOOD = 'good'
+    MID = 'mid'
+    SKIP = 'skip'
+
+    VERDICT_CHOICES = [
+        (PEAK, 'Peak Manga'),
+        (GOOD, 'Recommended'),
+        (MID, 'Mixed'),
+        (SKIP, 'Not Recommended'),
+    ]
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='manga_notes')
+    manga = models.ForeignKey(Manga, on_delete=models.CASCADE, related_name='circle_notes')
+    verdict = models.CharField(max_length=16, choices=VERDICT_CHOICES, default=GOOD)
+    score = models.DecimalField(max_digits=3, decimal_places=1, null=True, blank=True)
+    body = models.TextField()
+    share_progress = models.BooleanField(default=False)
+    progress_label = models.CharField(max_length=120, blank=True, default='')
+    is_spoiler = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        unique_together = ('user', 'manga')
+        ordering = ['-updated_at']
+        indexes = [
+            models.Index(fields=['manga', '-updated_at']),
+            models.Index(fields=['verdict']),
+        ]
+
+    def __str__(self):
+        return f"{self.user.username} on {self.manga.title} ({self.verdict})"
 
 class MangaCrossSourceLink(models.Model):
     """

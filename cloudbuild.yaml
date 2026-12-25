@@ -25,7 +25,7 @@ steps:
       - '--image'
       - 'gcr.io/$PROJECT_ID/libcom-backend'
       - '--region'
-      - 'europe-west3'
+      - '$_REGION'
       - '--platform'
       - 'managed'
       # - '--allow-unauthenticated' # Removed to prevent IAM errors (set in Console instead)
@@ -52,7 +52,7 @@ steps:
       - '--image'
       - 'gcr.io/$PROJECT_ID/libcom-frontend'
       - '--region'
-      - 'europe-west3'
+      - '$_REGION'
       - '--platform'
       - 'managed'
       # - '--allow-unauthenticated' # Removed to prevent IAM errors
@@ -64,8 +64,8 @@ images:
   - 'gcr.io/$PROJECT_ID/libcom-backend'
 
 substitutions:
-  _REGION: europe-west3
-  _API_URL: https://libcom-backend-1092220029674.europe-west3.run.app/api
+  _REGION: europe-west1
+  _API_URL: https://libcom-backend-1092220029674.europe-west1.run.app/api
 
 options:
   logging: CLOUD_LOGGING_ONLY

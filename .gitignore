@@ -273,3 +273,7 @@ secrets/
 skills-lock.json
 AGENTS.md
 CODEBASE_REFACTOR_REPORT.md
+FRONTEND_REFACTOR_REPORT.md
+design-qa.md
+.playwright-cli/
+output/

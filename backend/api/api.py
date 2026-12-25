@@ -2,7 +2,7 @@ from ninja import NinjaAPI, Schema
 from typing import List, Optional
 from django.shortcuts import get_object_or_404
 from .models import Manga, Source, Chapter, UserProfile
-from .schemas import MangaSchema, MangaDetailSchema, SourceSchema, SourceCreateSchema, HistorySchema, HistoryCreateSchema, LibraryMangaSchema, LibraryUpdateSchema, UserSettingsSchema, UserSettingsUpdateSchema, LinkedSourceSchema, MangaLinkCreateSchema, CanonicalMangaSchema
+from .schemas import MangaSchema, MangaDetailSchema, SourceSchema, SourceCreateSchema, HistorySchema, HistoryCreateSchema, LibraryMangaSchema, LibraryUpdateSchema, UserSettingsSchema, UserSettingsUpdateSchema, LinkedSourceSchema, MangaLinkCreateSchema, CanonicalMangaSchema, VerdictUpsertSchema, ProfileIdentityUpdateSchema, ProfileImportPayloadSchema
 from .manga_sync import refresh_existing_manga, sync_manga_details
 from .discovery import (
     fetch_remote_results,
@@ -667,3 +667,100 @@ def get_latest_canonical_manga(request, limit: int = 50):
     ).order_by('-latest_update')[:limit]
     
     return canonical_mangas
+
+
+# --- Circle Verdicts & User Profile ---
+
+@api.get("/verdicts", auth=optional_jwt_auth)
+def list_all_verdicts(request):
+    from .verdict_services import get_all_verdict_buckets
+    return get_all_verdict_buckets(current_user=request.user)
+
+
+@api.get("/manga/{manga_id}/verdicts", auth=optional_jwt_auth)
+def list_manga_verdicts(request, manga_id: int):
+    from .verdict_services import get_manga_verdicts
+    manga = get_object_or_404(Manga, id=manga_id)
+    return get_manga_verdicts(manga, current_user=request.user)
+
+
+@api.put("/manga/{manga_id}/verdicts/me", auth=jwt_auth, response={200: dict, 400: dict, 401: dict})
+def upsert_my_manga_verdict(request, manga_id: int, payload: VerdictUpsertSchema):
+    if not request.user.is_authenticated:
+        return 401, {"error": "Authentication required"}
+    from .verdict_services import upsert_manga_note
+    manga = get_object_or_404(Manga, id=manga_id)
+    try:
+        note = upsert_manga_note(
+            user=request.user,
+            manga=manga,
+            verdict=payload.verdict,
+            body=payload.body,
+            score=payload.score,
+            share_progress=payload.share_progress,
+            is_spoiler=payload.is_spoiler,
+        )
+        return 200, note
+    except ValueError as exc:
+        return 400, {"error": str(exc)}
+
+
+@api.delete("/manga/{manga_id}/verdicts/me", auth=jwt_auth, response={200: dict, 401: dict})
+def delete_my_manga_verdict(request, manga_id: int):
+    if not request.user.is_authenticated:
+        return 401, {"error": "Authentication required"}
+    from .verdict_services import delete_manga_note
+    manga = get_object_or_404(Manga, id=manga_id)
+    deleted = delete_manga_note(request.user, manga)
+    return 200, {"deleted": deleted}
+
+
+@api.get("/profile/overview", auth=jwt_auth, response={200: dict, 401: dict})
+def profile_overview(request):
+    if not request.user.is_authenticated:
+        return 401, {"error": "Authentication required"}
+    from .verdict_services import get_profile_overview
+    return 200, get_profile_overview(request.user)
+
+
+@api.post("/profile/identity", auth=jwt_auth, response={200: dict, 401: dict})
+def profile_update_identity(request, payload: ProfileIdentityUpdateSchema):
+    if not request.user.is_authenticated:
+        return 401, {"error": "Authentication required"}
+    from .verdict_services import update_profile_identity
+    return 200, update_profile_identity(
+        user=request.user,
+        display_name=payload.display_name,
+        avatar_color=payload.avatar_color,
+        default_share_progress=payload.default_share_progress,
+    )
+
+
+@api.get("/profile/verdicts", auth=jwt_auth, response={200: list, 401: dict})
+def profile_verdicts(request):
+    if not request.user.is_authenticated:
+        return 401, {"error": "Authentication required"}
+    from .verdict_services import get_user_verdicts
+    return 200, get_user_verdicts(request.user)
+
+
+@api.get("/profile/export", auth=jwt_auth, response={200: dict, 401: dict})
+def profile_export(request):
+    if not request.user.is_authenticated:
+        return 401, {"error": "Authentication required"}
+    from .verdict_services import export_user_data
+    return 200, export_user_data(request.user)
+
+
+@api.post("/profile/import", auth=jwt_auth, response={200: dict, 401: dict})
+def profile_import(request, payload: ProfileImportPayloadSchema):
+    if not request.user.is_authenticated:
+        return 401, {"error": "Authentication required"}
+    from .verdict_services import import_user_data
+    return 200, import_user_data(
+        request.user,
+        [item.dict() for item in payload.items],
+        history_items=[h.dict() for h in payload.history],
+        profile_data=payload.profile.dict() if payload.profile else None,
+        cross_source_links=[lk.dict() for lk in payload.cross_source_links],
+    )

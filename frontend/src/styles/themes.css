@@ -1,0 +1,66 @@
+:root,
+[data-libcom-theme="classic"] {
+  color-scheme: dark;
+  --libcom-page-background: #0c0a08;
+  --libcom-surface: #15110e;
+  --libcom-surface-elevated: #1e1813;
+  --libcom-glass: rgb(22 17 13 / 74%);
+  --libcom-glass-strong: rgb(26 20 15 / 88%);
+  --libcom-text-primary: #f6efe4;
+  --libcom-text-secondary: #b5a693;
+  --libcom-text-muted: #847666;
+  --libcom-border: rgb(226 184 124 / 15%);
+  --libcom-border-strong: rgb(226 184 124 / 28%);
+  --libcom-accent-primary: #e5b86e;
+  --libcom-accent-secondary: #84d5e8;
+  --libcom-accent-tertiary: #d48872;
+  --libcom-focus-ring: #e5b86e;
+  --libcom-depth-shadow: 0 24px 64px rgb(0 0 0 / 58%);
+  --libcom-hero-desktop: url("/themes/modern2/hero-desktop.webp");
+  --libcom-hero-mobile: url("/themes/modern2/hero-mobile.webp");
+  --libcom-shelf-material: url("/themes/classic/shelf-material.webp");
+  --libcom-accent-gradient: linear-gradient(110deg, #f3d299, #e5b86e 52%, #c98653);
+  --libcom-navigation-background: rgb(14 11 9 / 72%);
+  --libcom-control-background: rgb(32 25 20 / 72%);
+  --libcom-shelf-back: #110d0a;
+  --libcom-shelf-plank-top: #2c2017;
+  --libcom-shelf-plank-front: #1b130d;
+  --libcom-shelf-led: rgb(255 210 142 / 34%);
+  --libcom-shelf-led-core: rgb(255 232 188 / 78%);
+  --libcom-page-edge: #e5dac6;
+  --libcom-page-edge-line: rgb(92 74 52 / 26%);
+  --libcom-mote-color: 245, 206, 138;
+}
+
+[data-libcom-theme="modern"] {
+  color-scheme: dark;
+  --libcom-page-background: #06090f;
+  --libcom-surface: #0c111b;
+  --libcom-surface-elevated: #121927;
+  --libcom-glass: rgb(11 16 26 / 70%);
+  --libcom-glass-strong: rgb(14 20 33 / 88%);
+  --libcom-text-primary: #f2f6fc;
+  --libcom-text-secondary: #98a8be;
+  --libcom-text-muted: #68788f;
+  --libcom-border: rgb(156 188 232 / 14%);
+  --libcom-border-strong: rgb(156 188 232 / 28%);
+  --libcom-accent-primary: #67d8f5;
+  --libcom-accent-secondary: #9d82f7;
+  --libcom-accent-tertiary: #f29bb8;
+  --libcom-focus-ring: #67d8f5;
+  --libcom-depth-shadow: 0 24px 64px rgb(0 4 12 / 64%);
+  --libcom-hero-desktop: url("/themes/modern/hero-desktop.webp");
+  --libcom-hero-mobile: url("/themes/modern/hero-mobile.webp");
+  --libcom-shelf-material: none;
+  --libcom-accent-gradient: linear-gradient(110deg, #7be2fb, #9b88ff 58%, #d696f2);
+  --libcom-navigation-background: rgb(7 11 18 / 72%);
+  --libcom-control-background: rgb(18 26 40 / 68%);
+  --libcom-shelf-back: #080d15;
+  --libcom-shelf-plank-top: #182233;
+  --libcom-shelf-plank-front: #0d131f;
+  --libcom-shelf-led: rgb(125 216 250 / 26%);
+  --libcom-shelf-led-core: rgb(196 240 255 / 72%);
+  --libcom-page-edge: #d8dfe9;
+  --libcom-page-edge-line: rgb(56 72 96 / 26%);
+  --libcom-mote-color: 130, 214, 248;
+}

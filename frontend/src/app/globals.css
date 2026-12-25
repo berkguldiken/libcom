@@ -1,111 +1,70 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
 
 :root {
-  /* Gradient Color Palette - matching "Your Library of Comics" title */
-  --background-base: #141414;
-  --background-light: #1f1f1f;
-  --background-lighter: #2f2f2f;
+  /* Concept B: Sumi & Akatsuki Palette */
+  --sumi-canvas: #0b0d14;
+  --sumi-deep: #06070c;
+  --sumi-surface: #111420;
+  --sumi-elevated: #1a1e2f;
+  --washi: #f7f4ec;
+  --washi-secondary: #a5a8b8;
+  --washi-muted: #676c82;
 
-  --text-primary: #ffffff;
-  --text-secondary: #b3b3b3;
-  --text-muted: #808080;
+  /* Single-hue Japanese Akane / Beni Crimson */
+  --akane-dim: rgba(230, 57, 70, 0.14);
+  --akane-mid: #c82838;
+  --akane: #e63946;
+  --akane-vibrant: #ff5c6a;
+  --asagi: #3ab8c8;
+  --fuji: #9b7bff;
+  --peak-purple: #a855f7;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 
-  /* Gradient Colors */
-  --gradient-cyan: #4da8ff;
-  --gradient-purple: #9378ff;
-  --gradient-orange: #ffb07a;
+  /* Photographic Sumi-e Brush Alpha Masks */
+  --ink-mask-katana: url('/art/mask-katana.webp');
+  --ink-mask-broad: url('/art/mask-broad.webp');
+  --ink-mask-splatter: url('/art/mask-splatter.webp');
 
-
-  --accent-color: #4da8ff;
-  /* Cyan as primary */
-  --accent-hover: #3d8fe0;
-  --accent-gradient: linear-gradient(135deg, rgba(77, 168, 255, 0.3) 0%, rgba(147, 120, 255, 0.3) 55%, rgba(255, 176, 122, 0.3) 100%);
-
-
-  --border-color: #333333;
-  --overlay-color: rgba(0, 0, 0, 0.5);
-
-  /* Border Radius - Rounder, smoother edges */
+  /* Legacy compatibility tokens */
+  --background-base: #0b0d14;
+  --background-light: #111420;
+  --background-lighter: #1a1e2f;
+  --text-primary: #f7f4ec;
+  --text-secondary: #a5a8b8;
+  --text-muted: #676c82;
+  --accent-color: #e63946;
+  --accent-hover: #ff5c6a;
+  --border-color: rgba(247, 244, 236, 0.08);
+  --overlay-color: rgba(6, 7, 12, 0.72);
   --radius-sm: 8px;
   --radius-md: 12px;
   --radius-lg: 16px;
   --radius-xl: 24px;
   --radius-full: 9999px;
-
-  /* Spacing */
-  --spacing-xs: 0.25rem;
-  --spacing-sm: 0.5rem;
-  --spacing-md: 1rem;
-  --spacing-lg: 1.5rem;
-  --spacing-xl: 2rem;
-  --spacing-2xl: 3rem;
-
-  /* Transitions */
-  --transition-fast: 0.2s ease;
-  --transition-normal: 0.3s ease;
-
-  /* UI Size Variables - Default (Medium) */
-  --card-min-width: 200px;
-  --card-gap: 1.5rem;
-}
-
-/* UI Size Variations */
-[data-ui-size="extra-small"] {
-  --card-min-width: 120px;
-  --card-gap: 0.75rem;
-}
-
-[data-ui-size="small"] {
-  --card-min-width: 150px;
-  --card-gap: 1rem;
-}
-
-[data-ui-size="medium"] {
-  --card-min-width: 200px;
-  --card-gap: 1.5rem;
-}
-
-[data-ui-size="large"] {
-  --card-min-width: 250px;
-  --card-gap: 2rem;
-}
-
-/* Mobile Breakpoints & Utilities */
-@media (max-width: 768px) {
-  :root {
-    --card-min-width: 140px;
-    --card-gap: 1rem;
-  }
-
-  [data-ui-size="extra-small"] {
-    --card-min-width: 110px;
-    --card-gap: 0.5rem;
-  }
-}
-
-@media (max-width: 480px) {
-  :root {
-    --card-min-width: 120px;
-    --card-gap: 0.75rem;
-  }
 }
 
 * {
   box-sizing: border-box;
-  padding: 0;
-  margin: 0;
 }
 
 html,
 body {
+  margin: 0;
+  padding: 0;
   max-width: 100vw;
-  overflow-x: hidden;
-  background-color: var(--background-base);
-  color: var(--text-primary);
-  font-family: 'Inter', sans-serif;
+  overflow-x: clip;
+  background-color: var(--sumi-canvas);
+  color: var(--washi);
+  font-family: var(--font-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3, .font-display {
+  font-family: var(--font-display), var(--font-sans), sans-serif;
+}
+
+.font-mono {
+  font-family: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
 a {
@@ -113,11 +72,532 @@ a {
   text-decoration: none;
 }
 
-/* Utility Classes */
-.container {
-  max-width: 1400px;
-  margin: 0 auto;
-  padding: 0 var(--spacing-2xl);
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.tracking-display {
+  letter-spacing: -0.03em;
+}
+
+.tracking-label {
+  letter-spacing: 0.12em;
+}
+
+/* Subtle manga screentone dot texture */
+.screentone {
+  background-image: radial-gradient(rgba(247, 244, 236, 0.05) 1px, transparent 1px);
+  background-size: 10px 10px;
+  mask-image: radial-gradient(ellipse at 70% 30%, black 0%, transparent 72%);
+  -webkit-mask-image: radial-gradient(ellipse at 70% 30%, black 0%, transparent 72%);
+}
+
+/* Crisp elevated sumi glass — zero per-frame backdrop-filter readbacks during 2K/4K scroll */
+.sumi-glass {
+  background: rgba(14, 17, 27, 0.94);
+  box-shadow: inset 0 1px 0 rgba(247, 244, 236, 0.12), 0 14px 36px rgba(0, 0, 0, 0.62);
+}
+
+.sumi-popover {
+  background: #141826;
+  box-shadow: inset 0 1px 0 rgba(247, 244, 236, 0.12), 0 28px 70px rgba(0, 0, 0, 0.78);
+}
+
+/* Akane Hanko (Unread Seal Stamp) */
+.hanko-seal {
+  background: linear-gradient(135deg, #b82030 0%, #e63946 58%, #ff5c6a 100%);
+  color: #f7f4ec;
+  box-shadow: 0 6px 20px rgba(230, 57, 70, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.24);
+}
+
+/* Crisp solid Akane crimson progress bar */
+.akane-bar {
+  background: #e63946;
+  box-shadow: 0 0 10px rgba(230, 57, 70, 0.35);
+}
+
+.vertical-kanji {
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+  font-family: "Yu Mincho", "Hiragino Mincho ProN", "Songti SC", Georgia, serif;
+  user-select: none;
+  pointer-events: none;
+}
+
+.pressable {
+  transition: transform 140ms var(--ease-out), background-color 180ms ease, color 180ms ease, box-shadow 220ms ease, opacity 180ms ease;
+}
+.pressable:active {
+  transform: scale(0.965);
+}
+
+/* Studio Poster Grid & Borderless Tilt Cards */
+.poster-grid {
+  contain: layout style;
+}
+
+.poster-stage {
+  perspective: 900px;
+}
+
+.poster-frame {
+  position: relative;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--sumi-surface);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.52);
+  transition: transform 280ms var(--ease-out), box-shadow 300ms var(--ease-out);
+}
+
+.poster-sheen {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(125deg, rgba(255,255,255,0) 25%, rgba(247,244,236,0.16) 48%, rgba(232,184,87,0.08) 54%, rgba(255,255,255,0) 75%);
+  transform: translateX(-110%);
+  transition: transform 520ms var(--ease-out);
+  pointer-events: none;
+}
+
+.poster-frame-peak {
+  box-shadow:
+    0 0 0 1.5px rgba(168, 85, 247, 0.72),
+    0 14px 36px rgba(0, 0, 0, 0.58),
+    0 0 26px rgba(168, 85, 247, 0.50),
+    0 0 52px rgba(168, 85, 247, 0.28) !important;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .poster-card:hover .poster-frame {
+    box-shadow: 0 24px 52px rgba(0, 0, 0, 0.72), 0 0 36px rgba(230, 72, 51, 0.16);
+  }
+  .poster-card:hover .poster-frame-peak {
+    box-shadow:
+      0 0 0 2px rgba(192, 132, 252, 0.90),
+      0 24px 54px rgba(0, 0, 0, 0.74),
+      0 0 38px rgba(168, 85, 247, 0.68),
+      0 0 70px rgba(168, 85, 247, 0.40) !important;
+  }
+  .poster-card:hover .poster-sheen {
+    transform: translateX(115%);
+  }
+  .poster-card:hover .poster-img {
+    transform: scale(1.05);
+  }
+}
+
+.poster-img {
+  transition: transform 420ms var(--ease-out);
+}
+
+#ink-canvas {
+  will-change: transform;
+}
+
+/* =========================================================================
+   AUTOMATIC REAL SUMI-E INK-BRUSH BACKDROP SYSTEM
+   Add data-ink="nav|tab|filter|cta|chip|dock" + data-active="true|false"
+   ========================================================================= */
+[data-ink] {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  isolation: isolate;
+  z-index: 0;
+  border: none;
+  background: transparent;
+  --ink-mask: var(--ink-mask-broad);
+  --ink-sx: 1;
+  --ink-sy: 1.06;
+  --ink-y: 0px;
+  --ink-inset-y: -9px;
+  --ink-inset-x: -20px;
+  --ink-fill: linear-gradient(90deg, #741422 0%, #bf2033 42%, #e63946 76%, #ff5c6a 100%);
+}
+
+[data-ink]::before {
+  content: "";
+  position: absolute;
+  top: var(--ink-inset-y);
+  bottom: var(--ink-inset-y);
+  left: var(--ink-inset-x);
+  right: var(--ink-inset-x);
+  z-index: -1;
+  pointer-events: none;
+  background: var(--ink-fill);
+  -webkit-mask-image: var(--ink-mask);
+  mask-image: var(--ink-mask);
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-position: center;
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  transform: translateY(var(--ink-y)) scale(var(--ink-sx), var(--ink-sy));
+  opacity: 0;
+  transition: opacity 180ms ease;
+}
+
+[data-ink][data-active="true"] {
+  background: transparent !important;
+  color: #ffffff !important;
+  text-shadow: 0 1px 8px rgba(8, 10, 18, 0.65);
+}
+
+[data-ink][data-active="true"]::before {
+  opacity: 1;
+  animation: inkSweepIn 280ms var(--ease-out) both;
+  filter: drop-shadow(0 6px 18px rgba(230, 57, 70, 0.30));
+}
+
+@media (hover: hover) and (pointer: fine) {
+  [data-ink]:not([data-active="true"]):hover::before {
+    opacity: 0.28;
+  }
+}
+
+[data-ink="nav"]:nth-of-type(4n+1),
+[data-ink="filter"]:nth-of-type(4n+1),
+[data-ink="chip"]:nth-of-type(4n+1),
+[data-ink="dock"]:nth-of-type(4n+1) {
+  --ink-mask: var(--ink-mask-katana);
+  --ink-sy: 1.48;
+  --ink-y: 1px;
+}
+
+[data-ink="nav"]:nth-of-type(4n+2),
+[data-ink="filter"]:nth-of-type(4n+2),
+[data-ink="chip"]:nth-of-type(4n+2),
+[data-ink="dock"]:nth-of-type(4n+2) {
+  --ink-mask: var(--ink-mask-broad);
+  --ink-sy: 1.06;
+}
+
+[data-ink="nav"]:nth-of-type(4n+3),
+[data-ink="filter"]:nth-of-type(4n+3),
+[data-ink="chip"]:nth-of-type(4n+3),
+[data-ink="dock"]:nth-of-type(4n+3) {
+  --ink-mask: var(--ink-mask-splatter);
+  --ink-sy: 1.24;
+}
+
+[data-ink="nav"]:nth-of-type(4n+4),
+[data-ink="filter"]:nth-of-type(4n+4),
+[data-ink="chip"]:nth-of-type(4n+4),
+[data-ink="dock"]:nth-of-type(4n+4) {
+  --ink-mask: var(--ink-mask-broad);
+  --ink-sx: -1;
+  --ink-sy: 1.06;
+}
+
+[data-ink="nav"] {
+  --ink-inset-y: -7px;
+  --ink-inset-x: -14px;
+}
+
+[data-ink="cta"] {
+  --ink-mask: var(--ink-mask-broad);
+  --ink-sy: 1.08;
+  --ink-inset-y: -11px;
+  --ink-inset-x: -26px;
+}
+
+[data-ink="cta"][data-active="true"]::before {
+  filter: drop-shadow(0 10px 26px rgba(230, 57, 70, 0.38));
+}
+
+[data-ink="tab"] {
+  --ink-mask: var(--ink-mask-broad);
+  --ink-sy: 1.08;
+  --ink-inset-y: -10px;
+  --ink-inset-x: -24px;
+}
+
+[data-ink="tab"]:nth-of-type(even) {
+  --ink-sx: -1;
+}
+
+[data-ink="filter"] {
+  --ink-inset-y: -7px;
+  --ink-inset-x: -16px;
+}
+
+[data-ink="chip"],
+[data-ink="dock"] {
+  --ink-inset-y: -6px;
+  --ink-inset-x: -13px;
+}
+
+@keyframes inkSweepIn {
+  from {
+    clip-path: inset(0 100% 0 0);
+    opacity: 0.65;
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+    opacity: 1;
+  }
+}
+
+.stage-enter {
+  animation: stageIn 320ms var(--ease-out) both;
+}
+
+@keyframes stageIn {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes inkCheckDraw {
+  from {
+    stroke-dasharray: 24;
+    stroke-dashoffset: 24;
+  }
+  to {
+    stroke-dasharray: 24;
+    stroke-dashoffset: 0;
+  }
+}
+
+.ink-check-draw {
+  stroke-dasharray: 24;
+  stroke-dashoffset: 0;
+  animation: inkCheckDraw 220ms var(--ease-out) both;
+}
+
+/* Discover Hero Stage (2K & 4K proportional theatrical height) */
+#hero-stage {
+  --hero-h: clamp(540px, 66vh, 820px);
+  height: var(--hero-h);
+  min-height: 540px;
+  contain: layout paint;
+}
+
+.hero-ink-shield {
+  background: linear-gradient(to bottom, #0b0d14 0%, #0b0d14 72%, rgba(11,13,20,0.74) 87%, rgba(11,13,20,0) 100%);
+}
+
+.hero-art-shell {
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 78%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 78%, transparent 100%);
+}
+
+.hero-cinematic-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.hero-art-fade {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: min(100%, calc(var(--hero-h) * 1.92));
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, rgba(0,0,0,0.06) 8%, rgba(0,0,0,0.48) 22%, rgba(0,0,0,0.92) 40%, #000 56%, #000 100%);
+  mask-image: linear-gradient(to right, transparent 0%, rgba(0,0,0,0.06) 8%, rgba(0,0,0,0.48) 22%, rgba(0,0,0,0.92) 40%, #000 56%, #000 100%);
+}
+
+.hero-art-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 75% 10%;
+  opacity: 0;
+  transform: scale(1.04);
+  transition: opacity 1150ms var(--ease-out), transform 2200ms var(--ease-out);
+}
+
+.hero-art-layer.is-active {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.hero-cover-embed-wrap {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: min(62vw, calc(var(--hero-h) * 0.74));
+  -webkit-mask-image:
+    linear-gradient(to right, transparent 0%, rgba(0,0,0,0.10) 10%, rgba(0,0,0,0.52) 24%, rgba(0,0,0,0.92) 40%, #000 54%, #000 100%),
+    linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.88) 6%, #000 15%, #000 82%, rgba(0,0,0,0.40) 93%, transparent 100%);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    linear-gradient(to right, transparent 0%, rgba(0,0,0,0.10) 10%, rgba(0,0,0,0.52) 24%, rgba(0,0,0,0.92) 40%, #000 54%, #000 100%),
+    linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.88) 6%, #000 15%, #000 82%, rgba(0,0,0,0.40) 93%, transparent 100%);
+  mask-composite: intersect;
+}
+
+.hero-cover-embed-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 8%;
+  opacity: 0;
+  transform: scale(1.04);
+  transition: opacity 1100ms var(--ease-out), transform 2200ms var(--ease-out);
+}
+
+.hero-cover-embed-img.is-active {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.hero-cover-aura-img {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  width: min(24vw, calc(var(--hero-h) * 0.54));
+  height: 30%;
+  object-fit: cover;
+  object-position: center 22%;
+  filter: blur(18px) saturate(145%);
+  transform: translateY(-50%) scale(4);
+  transform-origin: right center;
+  opacity: 0;
+  transition: opacity 900ms var(--ease-out);
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, rgba(0,0,0,0.42) 34%, #000 72%, #000 100%);
+  mask-image: linear-gradient(to right, transparent 0%, rgba(0,0,0,0.42) 34%, #000 72%, #000 100%);
+}
+
+.hero-cover-aura-img.is-active {
+  opacity: 0.48;
+}
+
+.hero-logo-glow {
+  filter: drop-shadow(0 12px 30px rgba(77, 168, 255, 0.24)) drop-shadow(0 0 18px rgba(147, 120, 255, 0.16));
+}
+
+@keyframes heroTimerFill {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+.hero-timer-bar {
+  transform-origin: left center;
+  animation: heroTimerFill 8.5s linear forwards;
+}
+
+/* Manga View Seamless Embedded Cover Stage */
+.details-ink-shield {
+  background: linear-gradient(to bottom, #0b0d14 0%, #0b0d14 62%, rgba(11,13,20,0.72) 82%, rgba(11,13,20,0) 100%);
+}
+
+.details-backdrop-shell {
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 62%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 62%, transparent 100%);
+}
+
+.details-cover-aura {
+  position: absolute;
+  inset: -40px;
+  width: calc(100% + 80px);
+  height: calc(100% + 80px);
+  object-fit: cover;
+  object-position: center 20%;
+  filter: blur(42px) saturate(145%);
+  opacity: 0.28;
+  transform: scale(1.1);
+}
+
+.details-cover-embed-wrap {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: min(56vw, 600px);
+  pointer-events: none;
+  -webkit-mask-image:
+    linear-gradient(to right, rgba(0,0,0,0.45) 0%, #000 14%, #000 46%, rgba(0,0,0,0.34) 76%, transparent 100%),
+    linear-gradient(to bottom, rgba(0,0,0,0.22) 0%, #000 16%, #000 72%, transparent 100%);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    linear-gradient(to right, rgba(0,0,0,0.45) 0%, #000 14%, #000 46%, rgba(0,0,0,0.34) 76%, transparent 100%),
+    linear-gradient(to bottom, rgba(0,0,0,0.22) 0%, #000 16%, #000 72%, transparent 100%);
+  mask-composite: intersect;
+}
+
+.details-cover-embed-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 14%;
+  opacity: 1;
+}
+
+@media (max-width: 767px) {
+  .details-cover-embed-wrap {
+    position: relative;
+    width: 100%;
+    height: 300px;
+    margin-bottom: -36px;
+    -webkit-mask-image: linear-gradient(to bottom, rgba(0,0,0,0.4) 0%, #000 14%, #000 60%, transparent 100%);
+    mask-image: linear-gradient(to bottom, rgba(0,0,0,0.4) 0%, #000 14%, #000 60%, transparent 100%);
+  }
+}
+
+/* Reader HUD transitions */
+.hud-in {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+  transition: opacity 220ms ease, transform 240ms var(--ease-out);
+}
+
+.hud-out-top {
+  opacity: 0;
+  transform: translateY(-16px);
+  pointer-events: none;
+  transition: opacity 200ms ease, transform 220ms ease;
+}
+
+.hud-out-bottom {
+  opacity: 0;
+  transform: translateY(16px);
+  pointer-events: none;
+  transition: opacity 200ms ease, transform 220ms ease;
+}
+
+/* Highlighted chapter pulse when jumped from History */
+.chapter-highlight {
+  box-shadow: 0 0 0 1.5px rgba(230, 57, 70, 0.85), 0 0 24px rgba(230, 57, 70, 0.35);
+  background: #1b1f33 !important;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Custom Range Input */
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  background: rgba(247, 244, 236, 0.14);
+  height: 4px;
+  border-radius: 999px;
+  outline: none;
+}
+
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #c82838, #ff5c6a);
+  cursor: pointer;
+  box-shadow: 0 0 12px rgba(230, 57, 70, 0.65);
 }
 
 /* Custom Scrollbar */
@@ -126,14 +606,22 @@ a {
 }
 
 ::-webkit-scrollbar-track {
-  background: var(--background-base);
+  background: var(--sumi-canvas);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: var(--background-lighter);
-  border-radius: var(--radius-sm);
+  background: #1c2033;
+  border-radius: 999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--text-muted);
+  background: #2b314c;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage-enter,
+  .hero-timer-bar,
+  [data-ink][data-active="true"]::before {
+    animation: none !important;
+  }
 }

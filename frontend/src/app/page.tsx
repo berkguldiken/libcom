@@ -1,404 +1,465 @@
 "use client";
 
-import { useEffect, useState, useCallback } from 'react';
-import Link from 'next/link';
-import Navbar from '@/components/Navbar';
-import Hero from '@/components/Hero';
-import BackgroundEffects from '@/components/BackgroundEffects';
-import LoadingSpinner from '@/components/LoadingSpinner';
-import { fetchLatestUpdates, fetchHistory, deleteHistory, fetchSources, getProxyImageUrl, fetchLibraryUpdates, LibraryUpdate } from '@/lib/api';
-import { LatestUpdate, HistoryEntry } from '@/types';
-import { useSettings } from '@/contexts/SettingsContext';
-import { formatRelativeTime } from '@/lib/timeUtils';
-import { useRouter } from 'next/navigation';
-import { getSourceAlias, getSourceKey } from '@/lib/sourceUtils';
-import styles from './page.module.css';
+import { useState, useEffect, useRef, useCallback } from "react";
+import Link from "next/link";
+import { useSession } from "next-auth/react";
+import { RefreshCw, ArrowRight } from "lucide-react";
+import Navbar from "@/components/Navbar";
+import AmbientInkCanvas from "@/components/AmbientInkCanvas";
+import DiscoverHero from "@/components/DiscoverHero";
+import PosterCard, { getGridClasses } from "@/components/PosterCard";
+import LoadingSpinner from "@/components/LoadingSpinner";
+import ConfirmDialog from "@/components/ConfirmDialog";
+import {
+  fetchLatestUpdates,
+  fetchHistory,
+  fetchLibraryUpdates,
+  fetchSources,
+  deleteHistory,
+  LibraryUpdate,
+} from "@/lib/api";
+import { LatestUpdate, HistoryEntry, Source } from "@/types";
+import { useSettings } from "@/contexts/SettingsContext";
+import { formatRelativeTime, formatChapterShort } from "@/lib/timeUtils";
+import { getSourceAlias, getSourceKey } from "@/lib/sourceUtils";
+import { buildMangaViewHref, buildReaderHref } from "@/lib/routes";
 
-export default function Home() {
-  const [latestUpdates, setLatestUpdates] = useState<LatestUpdate[]>([]);
-  const [history, setHistory] = useState<HistoryEntry[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [page, setPage] = useState(0);
-  const [hasMore, setHasMore] = useState(true);
-  const [showNavbarLogo, setShowNavbarLogo] = useState(false);
-  const [showModal, setShowModal] = useState(false);
-  const [deleteId, setDeleteId] = useState<number | null>(null);
-  const ITEMS_PER_PAGE = 20;
-  const MAX_HOMEPAGE_HISTORY = 5;
-  const [selectedSource, setSelectedSource] = useState<string>('all');
-  const [availableSources, setAvailableSources] = useState<Array<{ id: string, name: string }>>([]);
-  const [libraryUpdates, setLibraryUpdates] = useState<LibraryUpdate[]>([]);
-  const [libraryLoading, setLibraryLoading] = useState(true);
-  const [readingTab, setReadingTab] = useState<'continue' | 'new'>('continue');
+type ShelfTab = "continue" | "updates";
+
+export default function DiscoverPage() {
+  const { data: session } = useSession();
   const { uiSize } = useSettings();
-  const router = useRouter();
 
+  const [sources, setSources] = useState<Source[]>([]);
+  const [selectedSource, setSelectedSource] = useState<string>("all");
+
+  const [latestUpdates, setLatestUpdates] = useState<LatestUpdate[]>([]);
+  const [loadingLatest, setLoadingLatest] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [hasMore, setHasMore] = useState(true);
+  const [offset, setOffset] = useState(0);
+
+  const [history, setHistory] = useState<HistoryEntry[]>([]);
+  const [libraryUpdates, setLibraryUpdates] = useState<LibraryUpdate[]>([]);
+  const [shelfTab, setShelfTab] = useState<ShelfTab>("continue");
+  const [refreshingUpdates, setRefreshingUpdates] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<HistoryEntry | null>(null);
+
+  const sentinelRef = useRef<HTMLDivElement | null>(null);
+  const LIMIT = 24;
+
+  // Load active sources dynamically from backend registry
   useEffect(() => {
-    loadLatestUpdates();
-    fetchHistory().then(setHistory).catch(console.error);
-
-    // Fetch library updates from cache (fast)
-    setLibraryLoading(true);
-    fetchLibraryUpdates(20, false)
-      .then(setLibraryUpdates)
-      .catch(console.error)
-      .finally(() => setLibraryLoading(false));
-
-    // Fetch available sources
     fetchSources()
-      .then(setAvailableSources)
-      .catch(console.error);
+      .then((list: Source[]) => {
+        if (Array.isArray(list)) {
+          setSources(list.filter((s) => s.is_active !== false));
+        }
+      })
+      .catch(() => {
+        setSources([]);
+      });
   }, []);
 
-  // Manual refresh for library updates (scrapes fresh chapters)
-  const refreshLibraryUpdates = async () => {
-    setLibraryLoading(true);
-    try {
-      const updates = await fetchLibraryUpdates(20, true);
-      setLibraryUpdates(updates);
-    } catch (err) {
-      console.error('Failed to refresh library updates:', err);
-    } finally {
-      setLibraryLoading(false);
+  // Load reading history & followed updates when authenticated
+  useEffect(() => {
+    if (!session) {
+      setHistory([]);
+      setLibraryUpdates([]);
+      return;
     }
-  };
 
-  const loadMoreUpdates = useCallback(async () => {
-    if (loading || !hasMore) return;
+    fetchHistory(12, 0)
+      .then((data: HistoryEntry[]) => {
+        if (Array.isArray(data)) setHistory(data);
+      })
+      .catch(() => {});
 
-    const nextPage = page + 1;
-    const offset = nextPage * ITEMS_PER_PAGE;
+    fetchLibraryUpdates(18, false)
+      .then((data: LibraryUpdate[]) => {
+        if (Array.isArray(data)) setLibraryUpdates(data);
+      })
+      .catch(() => {});
+  }, [session]);
 
-    setLoading(true);
-    try {
-      const source = selectedSource === 'all' ? undefined : selectedSource;
-      const newUpdates = await fetchLatestUpdates(source, offset, ITEMS_PER_PAGE);
+  const loadLatest = useCallback(
+    async (sourceKey: string, nextOffset: number, append: boolean) => {
+      try {
+        if (append) setLoadingMore(true);
+        else setLoadingLatest(true);
 
-      if (newUpdates.length < ITEMS_PER_PAGE) {
+        const data: LatestUpdate[] = await fetchLatestUpdates(
+          sourceKey === "all" ? undefined : sourceKey,
+          nextOffset,
+          LIMIT
+        );
+
+        const items = Array.isArray(data) ? data : [];
+        setLatestUpdates((prev) => {
+          if (!append) return items;
+          const seen = new Set(prev.map((m) => m.title.toLowerCase()));
+          const merged = [...prev];
+          for (const item of items) {
+            if (!seen.has(item.title.toLowerCase())) {
+              seen.add(item.title.toLowerCase());
+              merged.push(item);
+            }
+          }
+          return merged;
+        });
+        setHasMore(items.length >= LIMIT);
+        setOffset(nextOffset + items.length);
+      } catch {
+        if (!append) setLatestUpdates([]);
         setHasMore(false);
+      } finally {
+        setLoadingLatest(false);
+        setLoadingMore(false);
       }
-
-      if (newUpdates.length > 0) {
-        setLatestUpdates(prev => [...prev, ...newUpdates]);
-        setPage(nextPage);
-      }
-    } catch (error) {
-      console.error('Failed to load more updates:', error);
-    } finally {
-      setLoading(false);
-    }
-  }, [loading, hasMore, page, selectedSource, ITEMS_PER_PAGE]);
+    },
+    []
+  );
 
   useEffect(() => {
-    const handleScroll = () => {
-      if (window.innerHeight + window.scrollY >= document.body.offsetHeight - 500 && !loading && hasMore) {
-        loadMoreUpdates();
-      }
-    };
-
-    window.addEventListener('scroll', handleScroll);
-    return () => window.removeEventListener('scroll', handleScroll);
-  }, [loadMoreUpdates, loading, hasMore]);
-
-  const loadLatestUpdates = async (source?: string) => {
-    setLoading(true);
-    setPage(0);
+    setOffset(0);
     setHasMore(true);
-    try {
-      const updates = await fetchLatestUpdates(source, 0, ITEMS_PER_PAGE);
-      setLatestUpdates(updates);
+    loadLatest(selectedSource, 0, false);
+  }, [selectedSource, loadLatest]);
 
-      if (updates.length < ITEMS_PER_PAGE) {
-        setHasMore(false);
-      }
-    } catch (error) {
-      console.error('Failed to fetch latest updates:', error);
+  useEffect(() => {
+    const el = sentinelRef.current;
+    if (!el || !hasMore || loadingLatest || loadingMore) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          loadLatest(selectedSource, offset, true);
+        }
+      },
+      { rootMargin: "420px" }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [hasMore, loadingLatest, loadingMore, offset, selectedSource, loadLatest]);
+
+  const handleRefreshLibraryUpdates = async () => {
+    if (refreshingUpdates) return;
+    setRefreshingUpdates(true);
+    try {
+      const data = await fetchLibraryUpdates(18, true);
+      if (Array.isArray(data)) setLibraryUpdates(data);
     } finally {
-      setLoading(false);
+      setRefreshingUpdates(false);
     }
   };
 
-  const handleSourceFilter = (source: string) => {
-    setSelectedSource(source);
-    loadLatestUpdates(source === 'all' ? undefined : source);
-  };
-
-  const openDeleteConfirmation = (id: number) => {
-    setDeleteId(id);
-    setShowModal(true);
-  };
-
-  const closeModal = () => {
-    setShowModal(false);
-    setDeleteId(null);
-  };
-
-  const confirmDelete = async () => {
-    if (!deleteId) return;
-
+  const handleConfirmDeleteHistory = async () => {
+    if (!deleteTarget) return;
+    const id = deleteTarget.id;
+    setDeleteTarget(null);
+    setHistory((prev) => prev.filter((item) => item.id !== id));
     try {
-      await deleteHistory(deleteId);
-      setHistory(history.filter(entry => entry.id !== deleteId));
-      closeModal();
-    } catch (error) {
-      console.error('Failed to delete history:', error);
-      alert('Failed to delete history entry');
+      await deleteHistory(id);
+    } catch {
+      fetchHistory(12, 0)
+        .then((data: HistoryEntry[]) => {
+          if (Array.isArray(data)) setHistory(data);
+        })
+        .catch(() => {});
     }
   };
+
+  const showPersonalShelf = Boolean(session) && (history.length > 0 || libraryUpdates.length > 0);
+  const gridClasses = getGridClasses(uiSize);
 
   return (
-    <main>
-      <Navbar showLogo={showNavbarLogo} />
-      <Hero onAnimationComplete={(complete) => setShowNavbarLogo(complete)} />
-      <div className={styles.rowsContainer} data-ui-size={uiSize}>
-        <div className={styles.contentWrapper}>
-          <BackgroundEffects />
-          {/* Reading Section - Tabbed */}
-          {(history.length > 0 || libraryUpdates.length > 0) && (
-            <section className={styles.row}>
-              <div className={styles.sectionHeader}>
-                <div className={styles.readingTabs}>
+    <div className="min-h-screen bg-[#0b0d14] text-[#f7f4ec] relative pb-28 md:pb-16">
+      <AmbientInkCanvas />
+      <Navbar />
+
+      <main className="relative z-[1]">
+        {/* Hybrid Hero Stage */}
+        <DiscoverHero history={history} sourceCount={sources.length || undefined} />
+
+        <div className="max-w-[1460px] mx-auto px-4 sm:px-7 space-y-14 mt-6">
+          {/* Personal Shelf: Continue Reading / Followed Updates */}
+          {showPersonalShelf && (
+            <section className="space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div className="flex items-center gap-6 px-2">
                   <button
-                    className={`${styles.readingTab} ${readingTab === 'continue' ? styles.active : ''}`}
-                    onClick={() => setReadingTab('continue')}
+                    type="button"
+                    data-ink="tab"
+                    data-active={shelfTab === "continue" ? "true" : "false"}
+                    onClick={() => setShelfTab("continue")}
+                    className={`pressable px-3 py-1.5 font-display text-lg sm:text-xl font-extrabold tracking-tight ${
+                      shelfTab === "continue"
+                        ? "text-white"
+                        : "text-[#676c82] hover:text-[#cfd3e0]"
+                    }`}
                   >
-                    📖 Continue Reading
-                    {history.length > 0 && <span className={styles.tabCount}>{history.length}</span>}
+                    Continue Reading
                   </button>
+
                   <button
-                    className={`${styles.readingTab} ${readingTab === 'new' ? styles.active : ''}`}
-                    onClick={() => setReadingTab('new')}
+                    type="button"
+                    data-ink="tab"
+                    data-active={shelfTab === "updates" ? "true" : "false"}
+                    onClick={() => setShelfTab("updates")}
+                    className={`pressable px-3 py-1.5 font-display text-lg sm:text-xl font-extrabold tracking-tight ${
+                      shelfTab === "updates"
+                        ? "text-white"
+                        : "text-[#676c82] hover:text-[#cfd3e0]"
+                    }`}
                   >
-                    🆕 New Chapters From Followed Comics
-                    {libraryUpdates.length > 0 && <span className={styles.tabCount}>{libraryUpdates.reduce((acc, u) => acc + u.unread_count, 0)}</span>}
+                    <span>Followed Updates</span>
+                    {libraryUpdates.length > 0 && (
+                      <span className="ml-1.5 font-mono text-xs px-1.5 py-0.5 rounded-full bg-white/15 text-white tabular">
+                        {libraryUpdates.length}
+                      </span>
+                    )}
                   </button>
-                  {readingTab === 'new' && (
+                </div>
+
+                <div className="flex items-center gap-3">
+                  {shelfTab === "updates" && (
                     <button
-                      className={styles.refreshBtn}
-                      onClick={refreshLibraryUpdates}
-                      disabled={libraryLoading}
-                      title="Check for new chapters"
+                      type="button"
+                      onClick={handleRefreshLibraryUpdates}
+                      disabled={refreshingUpdates}
+                      className="pressable inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-xs font-semibold text-[#cfd3e0]"
                     >
-                      {libraryLoading ? '⏳' : '🔄'}
+                      <RefreshCw
+                        className={`w-3.5 h-3.5 text-[#e63946] ${
+                          refreshingUpdates ? "animate-spin" : ""
+                        }`}
+                      />
+                      <span>{refreshingUpdates ? "Checking..." : "Refresh"}</span>
                     </button>
                   )}
+
+                  <Link
+                    href={shelfTab === "continue" ? "/history" : "/library"}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#a5a8b8] hover:text-[#f7f4ec] transition-colors"
+                  >
+                    <span>View All</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </Link>
                 </div>
               </div>
 
-              {/* Continue Reading Tab Content */}
-              {readingTab === 'continue' && history.length > 0 && (
-                <div className={styles.updatesGrid}>
-                  {history.slice(0, MAX_HOMEPAGE_HISTORY).map((entry) => (
-                    <Link
-                      key={entry.id}
-                      href={`/manga/view?source=${getSourceKey(entry.manga.source.name)}&manga_id=${entry.manga.id}&scroll_to_chapter=${entry.chapter.id}`}
-                      className={styles.updateCard}
-                    >
-                      <button
-                        className={styles.deleteBtn}
-                        onClick={(e) => {
-                          e.preventDefault();
-                          e.stopPropagation();
-                          openDeleteConfirmation(entry.id);
-                        }}
-                        aria-label="Delete from history"
-                      >
-                        ✕
-                      </button>
-                      <img
-                        src={entry.manga.cover_image ? getProxyImageUrl(entry.manga.cover_image, entry.manga.source.name, entry.manga.id) : 'https://via.placeholder.com/300x450'}
-                        alt={entry.manga.title}
-                        className={styles.updateImage}
+              {shelfTab === "continue" ? (
+                history.length > 0 ? (
+                  <div className={`poster-grid grid ${gridClasses}`}>
+                    {history.slice(0, 6).map((entry) => {
+                      const pct =
+                        entry.total_pages > 0
+                          ? Math.round((entry.page / entry.total_pages) * 100)
+                          : 20;
+                      const href = buildMangaViewHref({
+                        source: entry.manga.source.name,
+                        mangaId: entry.manga.id,
+                        url: entry.manga.url,
+                        scrollToChapterId: entry.chapter.id,
+                      });
+                      return (
+                        <PosterCard
+                          key={entry.id}
+                          href={href}
+                          title={entry.manga.title}
+                          coverImage={entry.manga.cover_image}
+                          source={entry.manga.source.name}
+                          mangaId={entry.manga.id}
+                          leftMeta={`Ch. ${entry.chapter.number}`}
+                          leftSubtle={`${pct}%`}
+                          progressPercent={pct}
+                          onDelete={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            setDeleteTarget(entry);
+                          }}
+                          deleteTitle="Remove from history"
+                        />
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="rounded-2xl bg-[#111420]/70 p-8 text-center text-sm text-[#a5a8b8]">
+                    Your recently read chapters will appear here.
+                  </div>
+                )
+              ) : libraryUpdates.length > 0 ? (
+                <div className={`poster-grid grid ${gridClasses}`}>
+                  {libraryUpdates.slice(0, 12).map((item) => {
+                    const newest = item.unread_chapters[0];
+                    const href = newest
+                      ? buildReaderHref({
+                          source: item.manga.source.name,
+                          chapterId: newest.id,
+                          url: newest.url,
+                          mangaId: item.manga.id,
+                        })
+                      : buildMangaViewHref({
+                          source: item.manga.source.name,
+                          mangaId: item.manga.id,
+                          url: item.manga.url,
+                        });
+                    return (
+                      <PosterCard
+                        key={item.manga.id}
+                        href={href}
+                        title={item.manga.title}
+                        coverImage={item.manga.cover_image}
+                        source={item.manga.source.name}
+                        mangaId={item.manga.id}
+                        leftMeta={newest ? formatChapterShort(newest.number) : "New"}
+                        dateLabel={
+                          newest?.published_at
+                            ? formatRelativeTime(newest.published_at)
+                            : undefined
+                        }
+                        unreadCount={item.unread_count}
                       />
-                      <div className={styles.updateInfo}>
-                        <div className={styles.updateMeta}>
-                          <span className={`${styles.updateBadge} ${styles[`source-${entry.manga.source.name}`]}`}>
-                            {getSourceAlias(entry.manga.source.name).toUpperCase()}
-                          </span>
-                          <span className={styles.updateChapter}>Ch. {entry.chapter.number}</span>
-                        </div>
-                        <h3 className={styles.updateTitle} title={entry.manga.title}>{entry.manga.title}</h3>
-                      </div>
-                    </Link>
-                  ))}
-                  {history.length > MAX_HOMEPAGE_HISTORY && (
-                    <Link href="/history" className={styles.viewAllCard}>
-                      <div className={styles.viewAllContent}>
-                        <span className={styles.viewAllIcon}>→</span>
-                        <span className={styles.viewAllText}>View All History</span>
-                        <span className={styles.viewAllCount}>{history.length} items</span>
-                      </div>
-                    </Link>
-                  )}
+                    );
+                  })}
                 </div>
-              )}
-
-              {/* New From Library Tab Content */}
-              {readingTab === 'new' && !libraryLoading && libraryUpdates.length > 0 && (
-                <div className={styles.updatesGrid}>
-                  {libraryUpdates.slice(0, MAX_HOMEPAGE_HISTORY).map((update) => (
-                    <Link
-                      key={update.manga.id}
-                      href={`/manga/view?source=${getSourceKey(update.manga.source.name)}&manga_id=${update.manga.id}`}
-                      className={styles.updateCard}
-                    >
-                      <div className={styles.newBadge}>{update.unread_count} NEW</div>
-                      <img
-                        src={update.manga.cover_image ? getProxyImageUrl(update.manga.cover_image, update.manga.source.name, update.manga.id) : 'https://via.placeholder.com/300x450'}
-                        alt={update.manga.title}
-                        className={styles.updateImage}
-                      />
-                      <div className={styles.updateInfo}>
-                        <h3 className={styles.updateTitle} title={update.manga.title}>{update.manga.title}</h3>
-                        <div className={styles.chapterList}>
-                          {update.unread_chapters.slice(0, 3).map((ch) => (
-                            <div key={ch.id} className={styles.chapterRow}>
-                              <span className={styles.updateChapter}>Ch. {ch.number}</span>
-                              <span className={`${styles.updateBadge} ${styles[`source-${update.manga.source.name}`]}`}>
-                                {getSourceAlias(update.manga.source.name).toUpperCase()}
-                              </span>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    </Link>
-                  ))}
-                  {libraryUpdates.length > MAX_HOMEPAGE_HISTORY && (
-                    <Link href="/library" className={styles.viewAllCard}>
-                      <div className={styles.viewAllContent}>
-                        <span className={styles.viewAllIcon}>→</span>
-                        <span className={styles.viewAllText}>View Library</span>
-                        <span className={styles.viewAllCount}>{libraryUpdates.length} manga</span>
-                      </div>
-                    </Link>
-                  )}
-                </div>
-              )}
-
-              {/* Loading state for New From Library */}
-              {readingTab === 'new' && libraryLoading && (
-                <div className={styles.emptyState}>
-                  <LoadingSpinner text="Checking for new chapters..." />
-                </div>
-              )}
-
-              {/* Empty state for New From Library */}
-              {readingTab === 'new' && !libraryLoading && libraryUpdates.length === 0 && (
-                <div className={styles.emptyState}>
-                  <p>No new chapters from your library. Add manga with &quot;Reading&quot; status to see updates here.</p>
-                </div>
-              )}
-
-              {/* Empty state for Continue Reading */}
-              {readingTab === 'continue' && history.length === 0 && (
-                <div className={styles.emptyState}>
-                  <p>No reading history yet. Start reading to see your progress here!</p>
+              ) : (
+                <div className="rounded-2xl bg-[#111420]/70 p-8 text-center text-sm text-[#a5a8b8]">
+                  You&apos;re all caught up on your followed library!
                 </div>
               )}
             </section>
           )}
 
-          {/* Latest Updates Section */}
-          <section className={styles.row}>
-            <div className={styles.sectionHeader}>
-              <h2 className={styles.rowTitle}>🔥 Latest Updates</h2>
-              <div className={styles.filterButtons}>
+          {/* Latest Updates across all active sources */}
+          <section id="latest-updates" className="space-y-6 scroll-mt-24">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+              <div>
+                <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-[#e63946]">
+                  Live Feed
+                </p>
+                <h2 className="font-display text-2xl sm:text-3xl font-extrabold tracking-display text-[#f7f4ec] mt-1">
+                  Latest Releases
+                </h2>
+              </div>
+
+              {/* Dynamic Source Filter Pills */}
+              <div className="flex items-center gap-4 overflow-x-auto no-scrollbar py-2 px-3">
                 <button
-                  className={`${styles.filterBtn} ${selectedSource === 'all' ? styles.active : ''}`}
-                  onClick={() => handleSourceFilter('all')}
+                  type="button"
+                  data-ink="filter"
+                  data-active={selectedSource === "all" ? "true" : "false"}
+                  onClick={() => setSelectedSource("all")}
+                  className={`pressable px-3.5 py-1 text-sm font-bold whitespace-nowrap ${
+                    selectedSource === "all"
+                      ? "text-white"
+                      : "text-[#868ba0] hover:text-[#f7f4ec]"
+                  }`}
                 >
-                  All
+                  All Sources
                 </button>
-                {availableSources.map(source => (
-                  <button
-                    key={source.id}
-                    className={`${styles.filterBtn} ${selectedSource === source.id ? styles.active : ''}`}
-                    onClick={() => handleSourceFilter(source.id)}
+                {sources.map((src) => {
+                  const key = getSourceKey(src.name);
+                  const active = selectedSource === key;
+                  return (
+                    <button
+                      key={src.id}
+                      type="button"
+                      data-ink="filter"
+                      data-active={active ? "true" : "false"}
+                      onClick={() => setSelectedSource(key)}
+                      className={`pressable px-3.5 py-1 text-sm font-bold whitespace-nowrap ${
+                        active
+                          ? "text-white"
+                          : "text-[#868ba0] hover:text-[#f7f4ec]"
+                      }`}
+                    >
+                      {getSourceAlias(src.name)}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {loadingLatest ? (
+              <div className={`poster-grid grid ${gridClasses}`}>
+                {Array.from({ length: 12 }).map((_, i) => (
+                  <div
+                    key={i}
+                    className="rounded-xl overflow-hidden bg-[#111420] animate-pulse"
                   >
-                    {source.name}
-                  </button>
+                    <div className="aspect-[2/2.75] bg-white/[0.04]" />
+                    <div className="p-3.5 space-y-2">
+                      <div className="h-4 w-4/5 rounded bg-white/[0.06]" />
+                      <div className="h-3 w-1/2 rounded bg-white/[0.04]" />
+                    </div>
+                  </div>
                 ))}
               </div>
-            </div>
-            <div className={styles.updatesGrid}>
-              {loading && latestUpdates.length === 0 ? (
-                <div className={styles.initialLoading}>
-                  <LoadingSpinner text="Loading updates..." />
-                </div>
-              ) : latestUpdates.length > 0 ? (
-                latestUpdates.map((update, idx) => {
-                  const primaryUpdate = update.updates[0];
-                  const detailUrl = primaryUpdate.manga_id
-                    ? `/manga/view?source=${getSourceKey(primaryUpdate.source)}&manga_id=${primaryUpdate.manga_id}`
-                    : `/manga/view?source=${getSourceKey(primaryUpdate.source)}&url=${encodeURIComponent(primaryUpdate.url)}`;
+            ) : latestUpdates.length === 0 ? (
+              <div className="rounded-2xl bg-[#111420]/80 p-12 text-center space-y-2">
+                <p className="font-display text-lg font-bold text-[#f7f4ec]">
+                  No releases found right now
+                </p>
+                <p className="text-sm text-[#969bad]">
+                  Try switching sources or check back in a moment.
+                </p>
+              </div>
+            ) : (
+              <>
+                <div className={`poster-grid grid ${gridClasses}`}>
+                  {latestUpdates.map((item, idx) => {
+                    const primary = item.updates?.[0];
+                    if (!primary) return null;
+                    const href = buildMangaViewHref({
+                      source: primary.source,
+                      mangaId: primary.manga_id,
+                      url: primary.url,
+                    });
+                    const chapterLabel = formatChapterShort(primary.latest_chapter);
 
-                  return (
-                    <div
-                      key={`${update.title}-${idx}`}
-                      className={styles.updateCard}
-                      onClick={() => router.push(detailUrl)}
-                    >
-                      <div className={styles.imageWrapper}>
-                        <img
-                          src={update.cover_image ? getProxyImageUrl(update.cover_image, primaryUpdate.source, primaryUpdate.manga_id) : 'https://via.placeholder.com/300x450'}
-                          alt={update.title}
-                          className={styles.updateImage}
-                        />
-                      </div>
-                      <div className={styles.updateInfo}>
-                        <h3 className={styles.updateTitle} title={update.title || 'Untitled'}>{update.title || 'Untitled'}</h3>
-                        <div className={styles.chapterList}>
-                          {update.updates.map((u, i) => (
-                              <Link
-                                key={i}
-                                href={u.manga_id
-                                  ? `/manga/view?source=${getSourceKey(u.source)}&manga_id=${u.manga_id}`
-                                  : `/manga/view?source=${getSourceKey(u.source)}&url=${encodeURIComponent(u.url)}`}
-                              className={styles.chapterRow}
-                              onClick={(e) => e.stopPropagation()}
-                            >
-                              <span className={styles.chapterInfo}>
-                                <span className={styles.updateChapter}>{u.latest_chapter}</span>
-                                <span className={styles.updateTime}>{formatRelativeTime(u.published_at)}</span>
-                              </span>
-                              <span className={`${styles.updateBadge} ${styles[`source-${u.source}`]}`}>
-                                {getSourceAlias(u.source)}
-                              </span>
-                            </Link>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })
-              ) : (
-                <p className={styles.empty}>No updates found</p>
-              )}
-            </div>
-            {loading && latestUpdates.length > 0 && (
-              <LoadingSpinner />
+                    return (
+                      <PosterCard
+                        key={`${primary.manga_id || primary.url}-${idx}`}
+                        href={href}
+                        title={item.title}
+                        coverImage={item.cover_image}
+                        source={primary.source}
+                        mangaId={primary.manga_id}
+                        leftMeta={chapterLabel}
+                        dateLabel={formatRelativeTime(primary.published_at)}
+                      />
+                    );
+                  })}
+                </div>
+
+                {/* Infinite Scroll Sentinel */}
+                <div ref={sentinelRef} className="pt-4">
+                  {loadingMore && <LoadingSpinner text="Loading more releases..." />}
+                  {!hasMore && latestUpdates.length > 0 && (
+                    <p className="text-center text-xs font-mono uppercase tracking-[0.14em] text-[#676c82] py-4">
+                      End of feed
+                    </p>
+                  )}
+                </div>
+              </>
             )}
           </section>
-
         </div>
+      </main>
 
-        {showModal && (
-          <div className={styles.modalBackdrop} onClick={closeModal}>
-            <div className={styles.modalContent} onClick={(e) => e.stopPropagation()}>
-              <h3>Delete from history?</h3>
-              <p>This will remove this manga from your reading history.</p>
-              <div className={styles.modalActions}>
-                <button onClick={closeModal} className={styles.cancelButton}>
-                  Cancel
-                </button>
-                <button onClick={confirmDelete} className={styles.deleteButton}>
-                  Delete
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
-    </main>
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title="Remove from Reading History?"
+        description={
+          deleteTarget
+            ? `Remove "${deleteTarget.manga.title}" from your reading history? Your library status won't be affected.`
+            : ""
+        }
+        confirmLabel="Remove"
+        onConfirm={handleConfirmDeleteHistory}
+        onCancel={() => setDeleteTarget(null)}
+      />
+    </div>
   );
 }

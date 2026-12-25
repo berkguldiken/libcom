@@ -507,3 +507,251 @@ export async function fetchCanonicalManga(limit: number = 50): Promise<Canonical
     if (!res.ok) throw new Error('Failed to fetch canonical manga');
     return res.json();
 }
+
+
+// --- Circle Verdicts & User Profile ---
+
+export interface ApiVerdictNote {
+    id: number;
+    manga_id: number;
+    user_id: number;
+    user: string;
+    initial: string;
+    avatar_bg: string;
+    is_mine: boolean;
+    verdict: 'peak' | 'good' | 'mid' | 'skip';
+    score: number | null;
+    body: string;
+    share_progress: boolean;
+    progress_label: string;
+    is_spoiler: boolean;
+    updated_at: string;
+}
+
+export interface ApiVerdictBucket {
+    key: string;
+    related_manga_ids: number[];
+    meta: {
+        manga_id: number;
+        title: string;
+        cover_image: string | null;
+        source: string;
+        url?: string;
+    };
+    notes: ApiVerdictNote[];
+}
+
+export interface VerdictUpsertPayload {
+    verdict: 'peak' | 'good' | 'mid' | 'skip';
+    score: number | null;
+    body: string;
+    share_progress: boolean;
+    is_spoiler: boolean;
+}
+
+export interface ProfileOverview {
+    display_name: string;
+    custom_display_name: string;
+    initial: string;
+    avatar_color: string;
+    default_share_progress: boolean;
+    username: string;
+    email: string;
+    stats: {
+        total_library: number;
+        library_by_status: Record<string, number>;
+        total_chapters_read: number;
+        unique_series_read: number;
+        total_verdicts: number;
+        verdicts_by_kind: Record<string, number>;
+        favorite_source: string | null;
+    };
+}
+
+export interface ProfileVerdictItem {
+    meta: {
+        manga_id: number;
+        title: string;
+        cover_image: string | null;
+        source: string;
+        url?: string;
+    };
+    note: ApiVerdictNote;
+}
+
+export interface ProfileImportItem {
+    manga_id?: number;
+    title?: string;
+    source?: string;
+    url?: string;
+    external_id?: string;
+    cover_image?: string | null;
+    status?: string;
+    verdict?: string;
+    score?: number | null;
+    body?: string;
+    share_progress?: boolean;
+    is_spoiler?: boolean;
+}
+
+export interface ProfileExportHistoryItem {
+    manga_id: number;
+    title: string;
+    source: string;
+    url: string;
+    external_id?: string;
+    cover_image?: string | null;
+    chapter_id?: number;
+    chapter_number: string;
+    chapter_number_value?: number;
+    chapter_title: string | null;
+    chapter_external_id?: string;
+    chapter_url?: string;
+    page: number;
+    total_pages?: number;
+    last_read_at: string;
+}
+
+export interface ProfileExportLinkItem {
+    manga_1_id?: number;
+    title_1?: string;
+    source_1?: string;
+    url_1?: string;
+    external_id_1?: string;
+    manga_2_id?: number;
+    title_2?: string;
+    source_2?: string;
+    url_2?: string;
+    external_id_2?: string;
+}
+
+export interface ProfileExportProfileData {
+    display_name?: string;
+    avatar_color?: string;
+    default_share_progress?: boolean;
+    ui_size?: string;
+    show_background_effects?: boolean;
+    reader_image_size?: number;
+    mobile_ui_size?: string;
+    mobile_show_background_effects?: boolean;
+    mobile_reader_image_size?: number;
+}
+
+export interface ProfileExportPayload {
+    format: string;
+    exported_at: string;
+    profile: ProfileExportProfileData;
+    library: Array<{
+        manga_id: number;
+        title: string;
+        status: string;
+        source: string;
+        url: string;
+        external_id: string;
+        cover_image: string | null;
+        added_at: string;
+    }>;
+    verdicts: Array<{
+        manga_id: number;
+        title: string;
+        source: string;
+        url: string;
+        external_id?: string;
+        cover_image?: string | null;
+        verdict: string;
+        score: number | null;
+        body: string;
+        share_progress: boolean;
+        is_spoiler: boolean;
+        updated_at: string;
+    }>;
+    history: ProfileExportHistoryItem[];
+    cross_source_links?: ProfileExportLinkItem[];
+}
+
+export async function fetchAllVerdicts(): Promise<ApiVerdictBucket[]> {
+    const res = await apiFetch(`${API_BASE}/verdicts`);
+    if (!res.ok) return [];
+    return res.json();
+}
+
+export async function fetchMangaVerdicts(mangaId: number): Promise<ApiVerdictNote[]> {
+    const res = await apiFetch(`${API_BASE}/manga/${mangaId}/verdicts`);
+    if (!res.ok) return [];
+    return res.json();
+}
+
+export async function upsertMyMangaVerdict(
+    mangaId: number,
+    payload: VerdictUpsertPayload
+): Promise<ApiVerdictNote> {
+    const res = await apiFetch(`${API_BASE}/manga/${mangaId}/verdicts/me`, {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error || 'Failed to save verdict');
+    }
+    return res.json();
+}
+
+export async function deleteMyMangaVerdict(mangaId: number): Promise<{ deleted: boolean }> {
+    const res = await apiFetch(`${API_BASE}/manga/${mangaId}/verdicts/me`, {
+        method: 'DELETE',
+    });
+    if (!res.ok) throw new Error('Failed to delete verdict');
+    return res.json();
+}
+
+export async function fetchProfileOverview(): Promise<ProfileOverview> {
+    const res = await apiFetch(`${API_BASE}/profile/overview`);
+    if (!res.ok) throw new Error('Failed to load profile overview');
+    return res.json();
+}
+
+export async function updateProfileIdentity(payload: {
+    display_name?: string;
+    avatar_color?: string;
+    default_share_progress?: boolean;
+}): Promise<ProfileOverview> {
+    const res = await apiFetch(`${API_BASE}/profile/identity`, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+    });
+    if (!res.ok) throw new Error('Failed to update profile');
+    return res.json();
+}
+
+export async function fetchProfileVerdicts(): Promise<ProfileVerdictItem[]> {
+    const res = await apiFetch(`${API_BASE}/profile/verdicts`);
+    if (!res.ok) throw new Error('Failed to load verdicts');
+    return res.json();
+}
+
+export async function fetchProfileExport(): Promise<ProfileExportPayload> {
+    const res = await apiFetch(`${API_BASE}/profile/export`);
+    if (!res.ok) throw new Error('Failed to export data');
+    return res.json();
+}
+
+export async function importProfileData(payload: {
+    items: ProfileImportItem[];
+    history?: ProfileExportHistoryItem[];
+    cross_source_links?: ProfileExportLinkItem[];
+    profile?: ProfileExportProfileData | null;
+}): Promise<{
+    imported_library: number;
+    imported_verdicts: number;
+    imported_history: number;
+    imported_links: number;
+    profile_restored: boolean;
+    skipped: number;
+}> {
+    const res = await apiFetch(`${API_BASE}/profile/import`, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+    });
+    if (!res.ok) throw new Error('Failed to import data');
+    return res.json();
+}

@@ -334,7 +334,7 @@ class AsuraScraper(BaseScraper):
         return unique
 
     def get_latest_updates(self, page=1):
-        url = f"{self.base_url}/browse?{urlencode({'order': 'update', 'page': page})}"
+        url = f"{self.base_url}/browse?{urlencode({'sort': 'latest', 'page': page})}"
         soup = self._get_soup(url) or self._get_soup(self.base_url)
         if not soup:
             return []

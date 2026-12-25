@@ -24,6 +24,13 @@ export function LockdownProvider({ children }: { children: React.ReactNode }) {
 
     useEffect(() => {
         const checkSession = async () => {
+            // The design preview is local mock data and does not access protected APIs.
+            if (window.location.pathname === '/mockup/home') {
+                setIsLocked(false);
+                setIsLoading(false);
+                return;
+            }
+
             // Check if we have a stored token
             const storedToken = localStorage.getItem('lockdown_token');
 
