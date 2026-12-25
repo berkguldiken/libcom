@@ -65,7 +65,7 @@ images:
 
 substitutions:
   _REGION: europe-west1
-  _API_URL: https://libcom-backend-1092220029674.europe-west1.run.app/api
+  _API_URL: https://api.libcom.online/api
 
 options:
   logging: CLOUD_LOGGING_ONLY
