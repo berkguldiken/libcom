@@ -228,9 +228,10 @@ export default function LibraryPage() {
                         source={entry.manga.source.name}
                         mangaId={entry.manga.id}
                         leftMeta={
-                          total > 0 ? `${total} Ch.` : getStatusLabel(entry.status)
+                          total > 0
+                            ? `${read} / ${total}`
+                            : getStatusLabel(entry.status)
                         }
-                        leftSubtle={unread > 0 ? `${unread} new` : undefined}
                         progressPercent={pct}
                         unreadCount={unread}
                         statusTag={
